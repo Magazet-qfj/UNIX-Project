@@ -52,10 +52,18 @@ static void make_abs(char *path, size_t cap)
     }
     *slash = '\0';
     const char *base = slash + 1;
-    if (realpath(joined, resolved) != NULL)
-        snprintf(path, cap, "%s/%s", resolved, base);
-    else
+    if (realpath(joined, resolved) != NULL) {
+        /* 不用 snprintf：源路径可能接近 PATH_MAX，目标只有 256，编译器会报截断 */
+        lt_strlcpy(path, resolved, cap);
+        size_t len = strlen(path);
+        if (len + 1 < cap) {
+            path[len] = '/';
+            path[len + 1] = '\0';
+            lt_strlcpy(path + len + 1, base, cap - len - 1);
+        }
+    } else {
         lt_strlcpy(path, joined, cap);
+    }
 }
 
 /* ---------- 子进程管理 ---------- */

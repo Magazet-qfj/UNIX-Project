@@ -23,6 +23,8 @@ if [ ! -x "$BIN" ] || [ ! -x "$CLI" ]; then
 fi
 
 echo "== 0. 准备共享文件 =="
+# 演示用：从空历史开始，避免前几次运行的消息重复出现
+rm -f lantalk.db lantalk.db-wal lantalk.db-shm
 mkdir -p share
 if [ ! -f share/big.bin ]; then
     dd if=/dev/urandom of=share/big.bin bs=1024 count=1024 2>/dev/null
