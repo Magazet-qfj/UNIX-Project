@@ -110,7 +110,7 @@ def main():
 
     ws["A3"] = "项目名称：LanTalk —— 多进程/多线程局域网聊天与文件传输系统"
     ws["A3"].font = BODY_FONT
-    ws["A4"] = "代码仓库：https://atomgit.com/＜你的账号＞/lantalk　（上传后替换）"
+    ws["A4"] = "代码仓库：https://github.com/Magazet-qfj/UNIX-Project"
     ws["A4"].font = BODY_FONT
     ws["A5"] = "自评等级：优（18 / 18 项）"
     ws["A5"].font = Font(name="微软雅黑", size=11, bold=True, color="C00000")

@@ -2,6 +2,8 @@
 
 > 《UNIX 程序设计》期末自选项目（考查）
 > 语言/平台：C（POSIX）+ Linux；约 3600 行源码，零第三方框架。
+>
+> 代码仓库：<https://github.com/Magazet-qfj/UNIX-Project>
 
 LanTalk 是一个可以在局域网里聊天、传文件的服务器 + 客户端。它把课程里
 「文件 I/O → 进程 → 线程 → IPC」这条主线拼成了一个真正能跑的系统：
