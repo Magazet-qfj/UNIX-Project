@@ -91,9 +91,15 @@ wait "$SRV" 2>/dev/null
 sleep 1
 echo "--- 进程应为空 ---"
 pgrep -l lantalk-server 2>/dev/null || echo "(干净)"
-echo "--- IPC 队列应被清理 ---"
-ipcs -q | tail -n +3 | grep -c . | \
-    xargs -I{} echo "（当前系统中队列行数: {}，含他人队列）"
+echo "--- IPC 队列（当前用户应已清空）---"
+ipcs -q
+OWN=$(ipcs -q | awk -v u="$(whoami)" '$3==u {n++} END{print n+0}')
+echo "属于 $(whoami) 的队列数: $OWN（正常应为 0）"
+if [ "$OWN" -gt 0 ]; then
+    echo "残留队列："
+    ipcs -q | awk -v u="$(whoami)" '$3==u'
+    echo "清理：ipcrm -q <上面第二列的 msqid>"
+fi
 
 echo
 echo "全部输出保存在: $OUT"
