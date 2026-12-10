@@ -14,7 +14,7 @@ int lt_master_run(struct lt_config *cfg);
 int lt_worker_main(struct lt_config *cfg, struct lt_shared *shm,
                    int widx, int listen_fd);
 
-/* 同步阻塞版服务器（每连接一线程），用来和 epoll 版对比 */
+/* 同步阻塞版服务器，每连接一线程，用来和 epoll 版对比 */
 int lt_sync_server_run(struct lt_config *cfg);
 
 #endif /* LANTALK_SERVER_H */

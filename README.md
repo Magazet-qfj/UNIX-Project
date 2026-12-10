@@ -168,36 +168,36 @@ printf 'LOGIN test\nMSG hi\nQUIT\n' | nc 127.0.0.1 9527
 
 ## 五、已验证环境
 
-因为开发机是 Windows，本项目用 **Compiler Explorer 的 x86-64 Linux gcc** 做了
+因为开发机是 Windows，本项目用 Compiler Explorer 的 x86-64 Linux gcc 做了
 真实编译与运行校验（脚本见仓库外的 `.check/`，不随工程提交）：
 
-- gcc 13.2 + glibc（Ubuntu 24.04 环境）：4 个编译单元 `-Wall -Wextra` **零告警**
+- gcc 13.2 + glibc（Ubuntu 24.04 环境）：4 个编译单元 `-Wall -Wextra` 零告警
 - gcc 4.8.3（模拟 CentOS 7）：同样零告警，确认没用到新语法
 - AddressSanitizer + UndefinedBehaviorSanitizer：同一套端到端测试重跑，无越界/无未定义行为
 - 端到端测试：真实 fork 出 master + 2 个 worker，3 个客户端完成
   LOGIN / 跨进程广播 / LIST / HIST / FILE(sendfile 校验字节) / PING / SIGTERM 优雅退出，
-  **全部通过**
+  全部通过
 
 你在实验室服务器上执行 `make && make demo` 即可复现；若编译器/库版本有差异，
 `make NO_SQLITE=1 NO_CURSES=1` 是最小依赖路径。
 
 ## 六、常见问题
 
-**Q：`bind: Address already in use`？**
+Q：`bind: Address already in use`？
 换端口 `-p 9600`，或 `pkill -x lantalk-server`。
 
-**Q：没有 libsqlite3-dev？**
+Q：没有 libsqlite3-dev？
 `make` 会自动切到内存存储（日志里没有 SQLite 相关报错即可）；
 也可以显式 `make NO_SQLITE=1`。
 
-**Q：没有 ncurses？**
+Q：没有 ncurses？
 客户端自动退回命令行模式；或 `make NO_CURSES=1`。
 
-**Q：`ipcs -q` 里有一堆队列？**
+Q：`ipcs -q` 里有一堆队列？
 正常退出（Ctrl+C / SIGTERM）会 `msgctl(IPC_RMID)` 清理；
 异常断电才会残留，用 `ipcrm -q <msqid>` 手工删。
 
-**Q：服务器在云主机上，客户端连不上？**
+Q：服务器在云主机上，客户端连不上？
 确认安全组放行端口；`-b 0.0.0.0` 是默认值。
 
 ## 七、文档

@@ -1,7 +1,7 @@
 /*
  * store.h - 存储后端接口 + 数据库连接池
  *
- * 后端二选一：store_sqlite.c（SQLite3）或 store_mem.c（内存，降级用）。
+ * 后端二选一：store_sqlite.c 用 SQLite3，store_mem.c 用内存降级。
  * sqlite3 句柄不是线程安全的，由连接池保证同一时刻只有一个线程用它。
  */
 #ifndef LANTALK_STORE_H

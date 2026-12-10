@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# demo.sh - LanTalk 一键演示（录屏时直接跑这个）
+# demo.sh - LanTalk 一键演示
 #
 # 用法：
 #   bash test/demo.sh
