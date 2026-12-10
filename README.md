@@ -149,14 +149,14 @@ Project/
 |---|---|---|
 | C→S | `LOGIN <nick>` | 登录，昵称 1~31 个可见字符 |
 | C→S | `MSG <text>` | 广播聊天 |
-| C→S | `LIST` / `HIST` | 在线用户 / 最近 20 条历史 |
+| C→S | `LIST` / `HIST` | 在线用户 / 手动拉最近 20 条历史 |
 | C→S | `FILE <name>` | 请求下载 `share/<name>` |
 | C→S | `PING <seq>` | 心跳，`seq` 是客户端毫秒时间戳 |
 | S→C | `WELCOME <nick>` | 登录成功 |
 | S→C | `SYS <text>` / `ERR <code> <text>` | 系统提示 / 错误 |
-| S→C | `MSG <nick> <text>` | 聊天 |
+| S→C | `MSG <seq> <nick> <text>` | 聊天，`seq` 为全局递增序号 |
 | S→C | `USR <n> <nick…>` | 在线列表 |
-| S→C | `HIST <nick> <text>` … `HISTEND` | 历史消息 |
+| S→C | `HIST <nick> <text>` … `HISTEND` | 历史消息；登录后会自动推一次（不带 HISTEND） |
 | S→C | `FILE <name> <size>` + 裸字节 | 文件头，随后 `size` 字节文件内容 |
 | S→C | `PONG <seq>` | 心跳回应 |
 

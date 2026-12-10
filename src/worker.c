@@ -238,6 +238,7 @@ struct db_task {
     int      uid;
     char     nick[LT_MAX_NICK];
     char     text[LT_MAX_MSG];
+    int      with_end;   /* 历史查询是否补 HISTEND */
 };
 
 static void loop_post(struct lt_loop *lp, int slot, uint32_t gen,
@@ -290,14 +291,15 @@ static void db_task_run(void *arg)
         lt_buf_init(&b);
         for (int i = 0; i < n; i++)
             lt_buf_appendf(&b, "HIST %s %s\n", rows[i].nick, rows[i].text);
-        lt_buf_appendf(&b, "HISTEND\n");
+        if (t->with_end)
+            lt_buf_appendf(&b, "HISTEND\n");
         loop_post(lp, t->slot, t->gen, &b);
     }
     lt_dbpool_release(lp->db, c);
     free(t);
 }
 
-static void submit_history(struct conn *c)
+static void submit_history(struct conn *c, int with_end)
 {
     struct db_task *t = calloc(1, sizeof(*t));
     if (t == NULL)
@@ -307,6 +309,7 @@ static void submit_history(struct conn *c)
     t->slot = c->slot;
     t->gen  = c->gen;
     t->uid  = c->uid;
+    t->with_end = with_end;
     lt_strlcpy(t->nick, c->nick, sizeof(t->nick));
     if (lt_pool_submit(c->lp->pool, db_task_run, t) < 0)
         free(t);
@@ -331,55 +334,68 @@ static void submit_save(struct conn *c, const char *text)
 /* ================= 广播 ================= */
 
 static void broadcast_local(struct lt_loop *lp, struct conn *from,
-                            const char *nick, const char *text)
+                            uint64_t seq, const char *nick, const char *text)
 {
     for (int i = 0; i < LT_MAX_CLIENTS; i++) {
         struct conn *c = lp->conns[i];
         if (c == NULL || c == from || !c->logged_in)
             continue;
-        if (conn_printf(c, "MSG %s %s\n", nick, text) < 0)
+        if (conn_printf(c, "MSG %llu %s %s\n",
+                        (unsigned long long)seq, nick, text) < 0)
             c->want_close = 1;
     }
 }
 
 static void broadcast_msg(struct lt_loop *lp, struct conn *from, const char *text)
 {
-    broadcast_local(lp, from, from->nick, text);
+    struct lt_shared *shm = lp->shm;
+    uint64_t seq;
+
+    /* 先取一个全局递增序号，保证所有客户端看到同样的顺序 */
+    lt_shared_lock(shm);
+    seq = ++shm->msg_seq;
+    shm->total_msgs++;
+    if (from->slot >= 0 && from->slot < LT_MAX_CLIENTS)
+        shm->clients[from->slot].msgs_sent++;
+    lt_shared_unlock(shm);
+
+    broadcast_local(lp, from, seq, from->nick, text);
 
     /* 其它 worker：投递到它们各自的消息队列 */
     struct lt_bcast m;
     memset(&m, 0, sizeof(m));
     m.mtype = 1;
+    m.seq = seq;
     m.origin_slot = from->slot;
     lt_strlcpy(m.nick, from->nick, sizeof(m.nick));
     lt_strlcpy(m.text, text, sizeof(m.text));
 
-    struct lt_shared *shm = lp->shm;
-    lt_shared_lock(shm);
-    int count = shm->worker_count;
     int qids[LT_MAX_WORKERS];
     pid_t pids[LT_MAX_WORKERS];
+    lt_shared_lock(shm);
     for (int i = 0; i < LT_MAX_WORKERS; i++) {
         qids[i] = shm->worker_mq[i];
         pids[i] = shm->worker_pid[i];
     }
     lt_shared_unlock(shm);
 
-    for (int i = 0; i < LT_MAX_WORKERS && i < count + LT_MAX_WORKERS; i++) {
-        if (i == lp->idx || pids[i] <= 0)
+    for (int i = 0; i < LT_MAX_WORKERS; i++) {
+        if (i == lp->idx || pids[i] <= 0 || qids[i] < 0)
             continue;
-        if (lt_mq_send(qids[i], &m) < 0) {
+
+        int ok = 0;
+        for (int tries = 0; tries < 3 && !ok; tries++) {
+            if (lt_mq_send(qids[i], &m) == 0)
+                ok = 1;
+            else
+                usleep(1000);
+        }
+        if (!ok) {
             lt_shared_lock(shm);
             shm->dropped_broadcast++;
             lt_shared_unlock(shm);
         }
     }
-
-    lt_shared_lock(shm);
-    shm->total_msgs++;
-    if (from->slot >= 0 && from->slot < LT_MAX_CLIENTS)
-        shm->clients[from->slot].msgs_sent++;
-    lt_shared_unlock(shm);
 }
 
 static void drain_mq(struct lt_loop *lp)
@@ -397,7 +413,8 @@ static void drain_mq(struct lt_loop *lp)
                 continue;
             if (c->slot == m.origin_slot)
                 continue;
-            if (conn_printf(c, "MSG %s %s\n", m.nick, m.text) < 0)
+            if (conn_printf(c, "MSG %llu %s %s\n",
+                            (unsigned long long)m.seq, m.nick, m.text) < 0)
                 c->want_close = 1;
         }
     }
@@ -443,6 +460,7 @@ static void do_login(struct conn *c, const char *arg)
     c->state = CONN_ACTIVE;
 
     conn_printf(c, "WELCOME %s\n", nick);
+    submit_history(c, 0);   /* 晚进来的人也能看到最近的聊天 */
     log_info("用户上线 nick=%s slot=%d worker=%d uid=%d",
              nick, c->slot, c->lp->idx, uid);
 }
@@ -538,7 +556,7 @@ static void handle_line(struct conn *c, char *line)
             conn_printf(c, "ERR 400 请先 LOGIN\\n");
             return;
         }
-        submit_history(c);
+        submit_history(c, 1);
     } else if (strncmp(line, "FILE ", 5) == 0) {
         if (!c->logged_in) {
             conn_printf(c, "ERR 400 请先 LOGIN\\n");

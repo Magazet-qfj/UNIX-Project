@@ -124,12 +124,29 @@ static void handle_line(struct lt_client *cl, char *line)
     lt_fmt_time(time(NULL), ts, sizeof(ts));
 
     if (strncmp(line, "MSG ", 4) == 0) {
-        char *nick = line + 4;
-        char *sp = strchr(nick, ' ');
+        char *p = line + 4;
+        char *sp = strchr(p, ' ');
         if (sp == NULL)
             return;
         *sp = '\0';
-        cl_addline(cl, "[%s] %s: %s", ts, nick, sp + 1);
+        char *nick = p;
+        char *text = sp + 1;
+
+        /* 新协议是 MSG <seq> <nick> <text>；没有序号就当旧格式 */
+        char *end = NULL;
+        unsigned long long seq = strtoull(p, &end, 10);
+        if (end == sp && seq > 0) {
+            char *sp2 = strchr(text, ' ');
+            if (sp2 == NULL)
+                return;
+            *sp2 = '\0';
+            nick = text;
+            text = sp2 + 1;
+            if (seq <= cl->last_seq)
+                return;          /* 重复或过期的消息，直接丢掉 */
+            cl->last_seq = seq;
+        }
+        cl_addline(cl, "[%s] %s: %s", ts, nick, text);
     } else if (strncmp(line, "WELCOME ", 8) == 0) {
         cl->online = 1;
         lt_strlcpy(cl->nick, line + 8, sizeof(cl->nick));

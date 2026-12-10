@@ -25,6 +25,7 @@ struct sclient {
 
 static struct sclient  g_clients[SYNC_MAX_CLIENTS];
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned long long g_seq;
 static volatile sig_atomic_t g_stop = 0;
 
 static void on_signal(int sig)
@@ -52,11 +53,12 @@ static int sclient_printf(struct sclient *c, const char *fmt, ...)
 static void broadcast(struct sclient *from, const char *text)
 {
     pthread_mutex_lock(&g_lock);
+    unsigned long long seq = ++g_seq;
     for (int i = 0; i < SYNC_MAX_CLIENTS; i++) {
         struct sclient *c = &g_clients[i];
         if (!c->used || !c->online || c == from)
             continue;
-        sclient_printf(c, "MSG %s %s\n", from->nick, text);
+        sclient_printf(c, "MSG %llu %s %s\n", seq, from->nick, text);
     }
     pthread_mutex_unlock(&g_lock);
 }

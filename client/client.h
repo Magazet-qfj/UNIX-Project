@@ -16,6 +16,7 @@ struct lt_client {
 
     int64_t  last_ping_ms;
     int64_t  rtt_ms;
+    uint64_t last_seq;   /* 已显示的最大消息序号 */
 
     struct lt_buf in;
 

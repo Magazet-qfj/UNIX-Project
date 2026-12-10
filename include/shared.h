@@ -39,6 +39,7 @@ struct lt_shared {
     int      worker_conns[LT_MAX_WORKERS];
 
     int      active_clients;
+    uint64_t msg_seq;              /* 全局消息序号，跨进程递增 */
     uint64_t total_msgs;           /* 全系统聊天消息数 */
     uint64_t total_bytes;          /* sendfile 累计字节 */
     uint64_t dropped_broadcast;    /* 队列满丢弃的广播 */
@@ -50,6 +51,7 @@ struct lt_shared {
 /* 跨进程广播报文 */
 struct lt_bcast {
     long mtype;                    /* 固定为 1 */
+    uint64_t seq;                  /* 全局消息序号 */
     int  origin_slot;              /* 发送者在共享表中的下标，用来跳过自己 */
     char nick[LT_MAX_NICK];
     char text[LT_BCAST_TEXT];
