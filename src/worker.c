@@ -858,7 +858,7 @@ int lt_worker_main(struct lt_config *cfg, struct lt_shared *shm,
 
     while (!lp.stopping) {
         struct epoll_event events[64];
-        int n = epoll_wait(lp.epfd, events, 64, 500);
+        int n = epoll_wait(lp.epfd, events, 64, 50);
         if (n < 0) {
             if (errno == EINTR)
                 continue;
