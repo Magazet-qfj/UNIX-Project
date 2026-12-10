@@ -13,16 +13,22 @@ struct sqlite_impl {
     sqlite3 *db;
 };
 
-static int sql_exec(sqlite3 *db, const char *sql)
+/*
+ * 多个 worker 同时启动时，WAL 切换和建表会短暂抢写锁。
+ * 这里退避重试几次：失败大概率只是“别人正在做同一件事”，
+ * 不该让 worker 直接退出（退出会被 master 拉起，白白抖动一次）。
+ */
+static int sql_exec_retry(sqlite3 *db, const char *sql, int tries)
 {
-    char *errmsg = NULL;
-    int rc = sqlite3_exec(db, sql, NULL, NULL, &errmsg);
-    if (rc != SQLITE_OK) {
-        log_error("SQL 执行失败: %s (%s)", sql, errmsg ? errmsg : "?");
+    for (int i = 0; i < tries; i++) {
+        char *errmsg = NULL;
+        int rc = sqlite3_exec(db, sql, NULL, NULL, &errmsg);
+        if (rc == SQLITE_OK)
+            return 0;
         sqlite3_free(errmsg);
-        return -1;
+        usleep(200 * 1000);
     }
-    return 0;
+    return -1;
 }
 
 int lt_store_conn_open(struct lt_store_conn *c, const char *dsn)
@@ -41,23 +47,27 @@ int lt_store_conn_open(struct lt_store_conn *c, const char *dsn)
         return -1;
     }
 
-    sqlite3_busy_timeout(im->db, 3000);
-    if (sql_exec(im->db, "PRAGMA journal_mode=WAL;") < 0 ||
-        sql_exec(im->db, "PRAGMA synchronous=NORMAL;") < 0 ||
-        sql_exec(im->db,
+    sqlite3_busy_timeout(im->db, 5000);
+
+    /* WAL 是数据库级设置，谁先设上都算数；实在设不上也继续跑 */
+    if (sql_exec_retry(im->db, "PRAGMA journal_mode=WAL;", 5) < 0)
+        log_warn("启用 WAL 失败，保留当前日志模式");
+
+    if (sql_exec_retry(im->db, "PRAGMA synchronous=NORMAL;", 3) < 0 ||
+        sql_exec_retry(im->db,
                  "CREATE TABLE IF NOT EXISTS users ("
                  "  id        INTEGER PRIMARY KEY AUTOINCREMENT,"
                  "  nick      TEXT UNIQUE NOT NULL,"
-                 "  created_at INTEGER NOT NULL);") < 0 ||
-        sql_exec(im->db,
+                 "  created_at INTEGER NOT NULL);", 5) < 0 ||
+        sql_exec_retry(im->db,
                  "CREATE TABLE IF NOT EXISTS messages ("
                  "  id   INTEGER PRIMARY KEY AUTOINCREMENT,"
                  "  uid  INTEGER NOT NULL,"
                  "  nick TEXT NOT NULL,"
                  "  text TEXT NOT NULL,"
-                 "  ts   INTEGER NOT NULL);") < 0 ||
-        sql_exec(im->db,
-                 "CREATE INDEX IF NOT EXISTS idx_messages_id ON messages(id);")
+                 "  ts   INTEGER NOT NULL);", 5) < 0 ||
+        sql_exec_retry(im->db,
+                 "CREATE INDEX IF NOT EXISTS idx_messages_id ON messages(id);", 5)
             < 0) {
         sqlite3_close(im->db);
         free(im);
