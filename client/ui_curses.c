@@ -13,6 +13,7 @@
 #include "client.h"
 
 #include <ncurses.h>
+#include <locale.h>
 #include <signal.h>
 #include <stdbool.h>
 
@@ -151,6 +152,9 @@ int ui_run_curses(struct lt_client *cl)
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = on_sigint;
     sigaction(SIGINT, &sa, NULL);
+
+    /* 不设置 locale 的话，ncurses 按 C locale 处理，UTF-8 中文会变成乱码 */
+    setlocale(LC_ALL, "");
 
     initscr();
     cbreak();
