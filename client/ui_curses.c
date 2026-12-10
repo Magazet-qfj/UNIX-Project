@@ -76,13 +76,11 @@ static void draw_log(struct lt_client *cl)
     werase(g_log);
 
     int avail = rows;
-    int max_back = cl->nlines - 1 - g_scroll;
-    if (max_back < 0)
-        max_back = 0;
-
-    int start = max_back;          /* 最旧一行（相对最新） */
+    int last = cl->nlines - 1;
     int drawn = 0;
-    for (int i = start; i >= 0 && drawn < avail; i--, drawn++) {
+
+    /* i=0 是最新的一条，画在最下面；往上依次是更旧的 */
+    for (int i = g_scroll; i <= last && drawn < avail; i++, drawn++) {
         const char *s = cl_line(cl, i);
         int len = (int)strlen(s);
         if (len > cols - 1)

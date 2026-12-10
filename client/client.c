@@ -134,6 +134,7 @@ static void handle_line(struct lt_client *cl, char *line)
         cl->online = 1;
         lt_strlcpy(cl->nick, line + 8, sizeof(cl->nick));
         cl_addline(cl, "[%s] * 登录成功，昵称 %s", ts, cl->nick);
+        cl_sendf(cl, "LIST\n");   /* 登录后自动拉一次在线列表 */
     } else if (strncmp(line, "SYS ", 4) == 0) {
         cl_addline(cl, "[%s] * %s", ts, line + 4);
     } else if (strncmp(line, "ERR ", 4) == 0) {
