@@ -173,6 +173,7 @@ printf 'LOGIN test\nMSG hi\nQUIT\n' | nc 127.0.0.1 9527
 
 - gcc 13.2 + glibc（Ubuntu 24.04 环境）：4 个编译单元 `-Wall -Wextra` **零告警**
 - gcc 4.8.3（模拟 CentOS 7）：同样零告警，确认没用到新语法
+- AddressSanitizer + UndefinedBehaviorSanitizer：同一套端到端测试重跑，无越界/无未定义行为
 - 端到端测试：真实 fork 出 master + 2 个 worker，3 个客户端完成
   LOGIN / 跨进程广播 / LIST / HIST / FILE(sendfile 校验字节) / PING / SIGTERM 优雅退出，
   **全部通过**
