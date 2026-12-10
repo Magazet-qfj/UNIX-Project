@@ -1,0 +1,18 @@
+# 构建产物
+*.o
+lantalk-server
+lantalk-client
+
+# 运行时数据
+*.db
+*.db-shm
+*.db-wal
+*.log
+downloads/
+share/big.bin
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store

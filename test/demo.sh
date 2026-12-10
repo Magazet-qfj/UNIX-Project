@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# demo.sh - LanTalk 一键演示（录屏时直接跑这个）
+#
+# 用法：
+#   bash test/demo.sh
+#
+# 它会自动：起服务端 -> 起 2 个客户端 -> 互发消息 -> 下载文件 ->
+#           打印进程树 / IPC 队列 / 服务端日志 -> 优雅退出
+set -u
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT" || exit 1
+
+PORT=${PORT:-9527}
+BIN=./lantalk-server
+CLI=./lantalk-client
+OUT=$(mktemp -d /tmp/lantalk-demo.XXXXXX)
+LOG="$OUT/server.log"
+
+if [ ! -x "$BIN" ] || [ ! -x "$CLI" ]; then
+    echo "== 编译 =="
+    make -s || exit 1
+fi
+
+echo "== 0. 准备共享文件 =="
+mkdir -p share
+if [ ! -f share/big.bin ]; then
+    dd if=/dev/urandom of=share/big.bin bs=1024 count=1024 2>/dev/null
+fi
+printf 'hello from lantalk\n' > share/hello.txt
+ls -l share
+
+echo
+echo "== 1. 启动服务端（prefork 2~4 个 worker）=="
+"$BIN" -p "$PORT" -n 2 -m 4 -t 4 -c 4 -l "$LOG" -v &
+SRV=$!
+sleep 1
+
+echo "--- 进程树：1 个 master + N 个 worker ---"
+ps -o pid,ppid,stat,cmd -C lantalk-server 2>/dev/null || \
+    ps -eo pid,ppid,stat,cmd | grep -E 'lantalk-server' | grep -v grep
+
+echo
+echo "== 2. 两个客户端登录并互发消息 =="
+(
+    sleep 1.5
+    printf '大家好，我是 alice\n'
+    sleep 2
+    printf '/list\n'
+    printf '/hist\n'
+    sleep 1
+    printf '/quit\n'
+) | "$CLI" -H 127.0.0.1 -p "$PORT" -n alice -P > "$OUT/alice.log" 2>&1 &
+sleep 0.3
+(
+    sleep 2
+    printf '收到，我是 bob\n'
+    sleep 1
+    printf '/file hello.txt\n'
+    sleep 1
+    printf '文件收到啦\n'
+    sleep 0.5
+    printf '/quit\n'
+) | "$CLI" -H 127.0.0.1 -p "$PORT" -n bob -P -d "$OUT/dl" > "$OUT/bob.log" 2>&1 &
+
+sleep 7
+
+echo "--- alice 看到的 ---"
+cat "$OUT/alice.log"
+echo "--- bob 看到的（含文件接收）---"
+cat "$OUT/bob.log"
+
+echo
+echo "== 3. 下载结果（sendfile 零拷贝）=="
+ls -l "$OUT/dl" 2>/dev/null || echo "(没有下载目录)"
+if [ -f "$OUT/dl/hello.txt" ]; then
+    echo "内容校验: $(cmp -s share/hello.txt "$OUT/dl/hello.txt" && echo 一致 || echo 不一致)"
+fi
+
+echo
+echo "== 4. 服务端视角 =="
+echo "--- SysV 消息队列（每个 worker 一条）---"
+ipcs -q | head -20
+echo "--- 服务端日志（节选）---"
+grep -E 'worker|上线|sendfile|启动|状态' "$LOG" | tail -15
+
+echo
+echo "== 5. 优雅退出 =="
+kill -TERM "$SRV" 2>/dev/null
+wait "$SRV" 2>/dev/null
+sleep 1
+echo "--- 进程应为空 ---"
+pgrep -l lantalk-server 2>/dev/null || echo "(干净)"
+echo "--- IPC 队列应被清理 ---"
+ipcs -q | tail -n +3 | grep -c . | \
+    xargs -I{} echo "（当前系统中队列行数: {}，含他人队列）"
+
+echo
+echo "全部输出保存在: $OUT"
