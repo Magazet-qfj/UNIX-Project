@@ -1,12 +1,8 @@
 /*
  * store.h - 存储后端接口 + 数据库连接池
  *
- * 两种后端实现（编译期二选一）：
- *   store_sqlite.c  : SQLite3，多连接并发（WAL + busy_timeout）
- *   store_mem.c     : 纯内存降级实现，不依赖任何三方库
- *
- * 连接池的意义：sqlite3* 句柄不是线程安全的（NOMUTEX 模式下），
- * 让每个工作线程独占一个连接、用完归还，既避免竞态又避免频繁打开文件。
+ * 后端二选一：store_sqlite.c（SQLite3）或 store_mem.c（内存，降级用）。
+ * sqlite3 句柄不是线程安全的，由连接池保证同一时刻只有一个线程用它。
  */
 #ifndef LANTALK_STORE_H
 #define LANTALK_STORE_H

@@ -1,11 +1,8 @@
 /*
  * sync_server.c - 同步阻塞版服务器（每连接一个线程）
  *
- * 只实现聊天主流程，用于与 epoll 版本对比：
- *   - 特性 4：同步网络代码（accept/read/write 全是阻塞调用）
- *   - 与 lantalk-server 一起演示「一连接一线程」和「事件驱动」的差别
- *
- * 启动：lantalk-server --sync -p 9528
+ * accept/read/write 全是阻塞调用，用来和 epoll 版做对比。
+ * 启动：lantalk-server -S -p 9528
  */
 #include "server.h"
 

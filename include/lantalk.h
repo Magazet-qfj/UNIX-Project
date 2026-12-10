@@ -66,7 +66,7 @@ struct lt_config {
     int  scale_low;            /* 平均每 worker 低于多少连接就回收 */
     int  db_pool_size;         /* 每个 worker 的数据库连接池大小 */
     int  daemonize;
-    int  delay_ms;             /* 模拟处理延迟（特性 12） */
+    int  delay_ms;             /* 模拟处理延迟 */
     int  idle_timeout;         /* 无任何报文多少秒判定掉线 */
     int  heartbeat_interval;   /* 客户端心跳间隔（秒，仅用于提示） */
     int  verbose;

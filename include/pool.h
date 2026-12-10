@@ -1,10 +1,7 @@
 /*
  * pool.h - 固定大小线程池（任务队列 + 互斥锁 + 条件变量）
  *
- * 设计要点：
- *   - 有界队列：队列满时 submit 阻塞，形成背压，避免内存被无限吃掉；
- *   - 生产者/消费者各配一个条件变量 not_full / not_empty；
- *   - destroy 时置位 stop 并 broadcast，等待所有线程退出。
+ * 队列有上限，满了 submit 就阻塞，避免任务无限堆积。
  */
 #ifndef LANTALK_POOL_H
 #define LANTALK_POOL_H

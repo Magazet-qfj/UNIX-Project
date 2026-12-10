@@ -1,13 +1,9 @@
 /*
  * shared.h - 跨进程共享状态（mmap 共享内存 + SysV 消息队列）
  *
- * 为什么需要它：
- *   prefork 之后每个 worker 只看得见自己进程里的连接，但聊天是全局广播。
- *   于是用一块 MAP_SHARED|MAP_ANONYMOUS 内存记录「谁在线」，
- *   用每个 worker 一条 SysV 消息队列做跨进程广播（实验三的知识点）。
- *
- * 进程间互斥：pthread_mutex 设 PTHREAD_PROCESS_SHARED + ROBUST，
- * 万一某个 worker 持锁时崩溃，下一个加锁者会得到 EOWNERDEAD 并修复。
+ * prefork 之后每个 worker 只看得见自己的连接，聊天又是全局广播，
+ * 所以在线表放共享内存，广播走每个 worker 一条 SysV 队列。
+ * 进程间互斥锁用 PTHREAD_PROCESS_SHARED | ROBUST，持锁进程崩溃后可以恢复。
  */
 #ifndef LANTALK_SHARED_H
 #define LANTALK_SHARED_H

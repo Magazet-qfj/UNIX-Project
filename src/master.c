@@ -1,11 +1,10 @@
 /*
  * master.c - prefork 主进程
  *
- * 特性 3  多进程：多个 worker 进程共同 accept 同一个监听套接字
- * 特性 10 进程池：按在线人数在 [min_workers, max_workers] 之间动态伸缩，
- *                worker 意外死亡会被自动拉起
- * 特性 17 prefork：master 只负责 fork/回收/伸缩，不碰业务；监听 fd 由所有
- *                worker 共享，配合 EPOLLEXCLUSIVE 避免惊群
+ * master 不碰业务，只做三件事：
+ *   - 建监听 socket，fork 出 N 个 worker 共享它
+ *   - 回收退出的 worker，非预期退出就补一个
+ *   - 按在线人数在 [min, max] 之间扩缩容
  */
 #include "server.h"
 

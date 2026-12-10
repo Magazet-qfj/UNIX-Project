@@ -1,7 +1,7 @@
 /*
  * proto.h - LanTalk 线路协议
  *
- * 采用「一行一条控制报文 + 文件体裸字节」的混合风格，方便用 telnet/nc 调试。
+ * 一行一条控制报文，文件体是紧跟其后的裸字节，方便用 nc/telnet 调试。
  *
  * 客户端 -> 服务端
  *   LOGIN <nick>            登录（nick 需通过 lt_valid_nick）
