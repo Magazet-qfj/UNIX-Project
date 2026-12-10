@@ -1,5 +1,5 @@
 /*
- * server.h - 服务端入口（master / worker / 同步对比服务器）
+ * server.h - 服务端入口
  */
 #ifndef LANTALK_SERVER_H
 #define LANTALK_SERVER_H

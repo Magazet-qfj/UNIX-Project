@@ -16,7 +16,7 @@ struct sqlite_impl {
 /*
  * 多个 worker 同时启动时，WAL 切换和建表会短暂抢写锁。
  * 这里退避重试几次：失败大概率只是“别人正在做同一件事”，
- * 不该让 worker 直接退出（退出会被 master 拉起，白白抖动一次）。
+ * 不该让 worker 直接退出，否则 master 会拉起一个，白抖动一次。
  */
 static int sql_exec_retry(sqlite3 *db, const char *sql, int tries)
 {

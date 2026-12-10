@@ -24,7 +24,7 @@ struct lt_master {
     int               retiring[LT_MAX_WORKERS];
 };
 
-/* ---------- 路径处理（daemon 化之前把相对路径变绝对） ---------- */
+/* ---------- 路径处理 ---------- */
 
 static void make_abs(char *path, size_t cap)
 {

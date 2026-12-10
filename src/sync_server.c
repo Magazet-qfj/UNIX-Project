@@ -1,5 +1,5 @@
 /*
- * sync_server.c - 同步阻塞版服务器（每连接一个线程）
+ * sync_server.c - 同步阻塞版服务器，每连接一个线程
  *
  * accept/read/write 全是阻塞调用，用来和 epoll 版做对比。
  * 启动：lantalk-server -S -p 9528

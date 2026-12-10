@@ -167,7 +167,7 @@ static int conn_flush(struct conn *c)
     return 0;
 }
 
-/* out 空了之后，处理挂起的文件发送（零拷贝） */
+/* out 空了之后，继续发挂起的文件 */
 static int conn_sendfile(struct conn *c)
 {
     while (c->file_active && c->fd >= 0 && c->out.len == 0) {
@@ -896,7 +896,7 @@ int lt_worker_main(struct lt_config *cfg, struct lt_shared *shm,
         }
     }
 
-    /* 收尾：先停线程池（等任务跑完、不再产生新完成事件），再关连接 */
+    /* 收尾：先停线程池，再关连接 */
     if (lp.pool != NULL)
         lt_pool_destroy(lp.pool);
     for (int i = 0; i < LT_MAX_CLIENTS; i++) {

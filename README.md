@@ -94,7 +94,7 @@ mkdir -p share && echo hello > share/hello.txt
 /quit               退出
 ```
 
-### 同步版对比（特性 4）
+### 同步版对比
 
 ```bash
 ./lantalk-server -S -p 9528 -v     # 阻塞 accept + 每连接一个线程

@@ -1,5 +1,5 @@
 /*
- * store_mem.c - 纯内存存储后端（不依赖 SQLite 的降级方案）
+ * store_mem.c - 纯内存存储后端
  *
  * 用途：实验服务器没装 libsqlite3-dev 时，make NO_SQLITE=1 仍可完整演示。
  * 注意：数据在进程内，prefork 的多个 worker 各有一份，重启即丢。

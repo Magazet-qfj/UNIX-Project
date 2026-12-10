@@ -1,5 +1,5 @@
 /*
- * shared.h - 跨进程共享状态（mmap 共享内存 + SysV 消息队列）
+ * shared.h - 跨进程共享状态
  *
  * prefork 之后每个 worker 只看得见自己的连接，聊天又是全局广播，
  * 所以在线表放共享内存，广播走每个 worker 一条 SysV 队列。
@@ -47,7 +47,7 @@ struct lt_shared {
     struct lt_client_slot clients[LT_MAX_CLIENTS];
 };
 
-/* 跨进程广播报文（消息队列里的一条消息） */
+/* 跨进程广播报文 */
 struct lt_bcast {
     long mtype;                    /* 固定为 1 */
     int  origin_slot;              /* 发送者在共享表中的下标，用来跳过自己 */

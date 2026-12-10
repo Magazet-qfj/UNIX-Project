@@ -13,7 +13,7 @@
 #include <fcntl.h>
 #include <poll.h>
 
-/* 创建监听套接字；reuseport!=0 时额外设置 SO_REUSEPORT（prefork 负载分担） */
+/* 创建监听套接字；reuseport!=0 时设置 SO_REUSEPORT */
 int lt_tcp_listen(const char *bind_addr, int port, int backlog,
                   int reuseport, char *err, size_t errlen);
 

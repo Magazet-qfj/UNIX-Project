@@ -15,7 +15,7 @@
 #define CL_MAX_LINES 2000
 #define CL_LINE_MAX  1024
 
-/* ================= 显示缓冲（环形） ================= */
+/* ================= 显示缓冲 ================= */
 
 void cl_addline(struct lt_client *cl, const char *fmt, ...)
 {

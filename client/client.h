@@ -1,5 +1,5 @@
 /*
- * client.h - 客户端核心（连接、协议解析、聊天记录环形缓冲）
+ * client.h - 客户端核心：连接、协议解析、聊天记录
  */
 #ifndef LANTALK_CLIENT_H
 #define LANTALK_CLIENT_H

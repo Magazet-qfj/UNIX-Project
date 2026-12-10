@@ -1,5 +1,5 @@
 /*
- * ui_plain.c - 纯命令行前端（无 ncurses 依赖）
+ * ui_plain.c - 纯命令行前端
  *
  * 适合：ssh 里快速试、脚本化演示、没装 ncurses 的机器。
  */
