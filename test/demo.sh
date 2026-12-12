@@ -39,7 +39,7 @@ SRV=$!
 sleep 1
 
 echo "--- 进程树：1 个 master + N 个 worker ---"
-ps -eo pid,ppid,stat,cmd | grep -E '[s]implechat-server'
+ps -eo pid,ppid,stat,args | grep -E '[s]implechat-server'
 
 echo
 echo "== 2. 两个客户端登录并互发消息 =="
@@ -91,7 +91,7 @@ kill -TERM "$SRV" 2>/dev/null
 wait "$SRV" 2>/dev/null
 sleep 1
 echo "--- 进程应为空 ---"
-ps -eo pid,cmd | grep -E '[s]implechat-server' || echo "(干净)"
+ps -eo pid,args | grep -E '[s]implechat-server' || echo "(干净)"
 echo "--- IPC 队列（当前用户应已清空）---"
 ipcs -q
 OWN=$(ipcs -q | awk -v u="$(whoami)" '$3==u {n++} END{print n+0}')
