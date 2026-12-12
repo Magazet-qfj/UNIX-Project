@@ -140,7 +140,7 @@ int sc_sync_server_run(struct sc_config *cfg)
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 
-    log_info("同步版服务器启动：%s:%d（每连接一个线程）",
+    log_info("同步版服务器启动：%s:%d",
              cfg->bind_addr, cfg->port);
 
     while (!g_stop) {
