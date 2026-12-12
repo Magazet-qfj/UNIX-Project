@@ -99,8 +99,9 @@ static int wait_fd(int fd, short events, int timeout_ms)
 
     if (rc <= 0)
         return rc;
-    if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
+    if (pfd.revents & POLLNVAL)
         return -1;
+    /* POLLERR 也返回 1，让调用方用 SO_ERROR 读到真实原因 */
     return 1;
 }
 

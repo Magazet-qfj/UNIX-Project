@@ -362,7 +362,7 @@ static void usage_client(const char *prog)
     printf("用法: %s [选项]\n\n", prog);
     printf("  -H, --host ADDR   服务器地址（默认 127.0.0.1）\n");
     printf("  -p, --port N      端口（默认 %d）\n", SC_DEFAULT_PORT);
-    printf("  -n, --nick NAME   昵称（默认取 $USER）\n");
+    printf("  -n, --nick NAME   昵称（不填则启动时提示输入）\n");
     printf("  -P, --plain       纯命令行模式（不启用 ncurses）\n");
     printf("  -d, --dir DIR     接收文件的目录（默认 ./downloads）\n");
     printf("  -h, --help        帮助\n");
@@ -373,6 +373,7 @@ int main(int argc, char **argv)
     const char *host = "127.0.0.1";
     int port = SC_DEFAULT_PORT;
     int plain = 0;
+    int nick_given = 0;
     char nick[SC_MAX_NICK];
     char dir[SC_MAX_PATH];
     sc_strlcpy(dir, "./downloads", sizeof(dir));
@@ -404,12 +405,26 @@ int main(int argc, char **argv)
             break;
         case 'n':
             sc_strlcpy(nick, optarg, sizeof(nick));
+            nick_given = 1;
             break;
         case 'P': plain = 1; break;
         case 'd': sc_strlcpy(dir, optarg, sizeof(dir)); break;
         case 'h': usage_client(argv[0]); return 0;
         default:  usage_client(argv[0]); return 1;
         }
+    }
+
+    if (!nick_given && isatty(STDIN_FILENO)) {
+        char line[SC_MAX_NICK];
+        printf("SimpleChat 客户端\n");
+        printf("请输入昵称（直接回车用 %s）: ", nick);
+        fflush(stdout);
+        if (fgets(line, sizeof(line), stdin) != NULL) {
+            char *p = sc_trim(line);
+            if (*p != '\0')
+                sc_strlcpy(nick, p, sizeof(nick));
+        }
+        printf("\n");
     }
 
     if (!sc_valid_nick(nick)) {
