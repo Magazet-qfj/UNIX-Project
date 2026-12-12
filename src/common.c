@@ -1,7 +1,7 @@
 /*
  * common.c - 配置、日志、时间、缓冲区与字符串工具
  */
-#include "lantalk.h"
+#include "sparrow.h"
 
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -10,13 +10,13 @@
 
 /* ================= 配置 ================= */
 
-void lt_config_defaults(struct lt_config *cfg)
+void sp_config_defaults(struct sp_config *cfg)
 {
     memset(cfg, 0, sizeof(*cfg));
-    cfg->port               = LT_DEFAULT_PORT;
-    lt_strlcpy(cfg->bind_addr, "0.0.0.0", sizeof(cfg->bind_addr));
-    lt_strlcpy(cfg->share_dir, "./share", sizeof(cfg->share_dir));
-    lt_strlcpy(cfg->db_path, "./lantalk.db", sizeof(cfg->db_path));
+    cfg->port               = SP_DEFAULT_PORT;
+    sp_strlcpy(cfg->bind_addr, "0.0.0.0", sizeof(cfg->bind_addr));
+    sp_strlcpy(cfg->share_dir, "./share", sizeof(cfg->share_dir));
+    sp_strlcpy(cfg->db_path, "./sparrow.db", sizeof(cfg->db_path));
     cfg->log_path[0]        = '\0';
     cfg->min_workers        = 2;
     cfg->max_workers        = 8;
@@ -34,18 +34,18 @@ void lt_config_defaults(struct lt_config *cfg)
 /* ================= 日志 ================= */
 
 static int  g_log_fd    = -1;
-static int  g_log_level = LT_LOG_INFO;
+static int  g_log_level = SP_LOG_INFO;
 static int  g_log_stderr = 1;
 static pthread_mutex_t g_log_lock = PTHREAD_MUTEX_INITIALIZER;
 
-void lt_log_init(const char *path, int level, int to_stderr)
+void sp_log_init(const char *path, int level, int to_stderr)
 {
     g_log_level  = level;
     g_log_stderr = to_stderr;
     if (path != NULL && path[0] != '\0') {
         int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
         if (fd < 0) {
-            fprintf(stderr, "[lantalk] 无法打开日志文件 %s: %s\n",
+            fprintf(stderr, "[sparrow] 无法打开日志文件 %s: %s\n",
                     path, strerror(errno));
             return;
         }
@@ -53,9 +53,9 @@ void lt_log_init(const char *path, int level, int to_stderr)
     }
 }
 
-void lt_log_set_level(int level) { g_log_level = level; }
+void sp_log_set_level(int level) { g_log_level = level; }
 
-void lt_log_close(void)
+void sp_log_close(void)
 {
     if (g_log_fd >= 0) {
         close(g_log_fd);
@@ -66,14 +66,14 @@ void lt_log_close(void)
 static const char *level_name(int level)
 {
     switch (level) {
-    case LT_LOG_ERROR: return "ERROR";
-    case LT_LOG_WARN:  return "WARN ";
-    case LT_LOG_INFO:  return "INFO ";
+    case SP_LOG_ERROR: return "ERROR";
+    case SP_LOG_WARN:  return "WARN ";
+    case SP_LOG_INFO:  return "INFO ";
     default:           return "DEBUG";
     }
 }
 
-void lt_log(const char *file, int line, int level, const char *fmt, ...)
+void sp_log(const char *file, int line, int level, const char *fmt, ...)
 {
     if (level > g_log_level)
         return;
@@ -85,7 +85,7 @@ void lt_log(const char *file, int line, int level, const char *fmt, ...)
     va_end(ap);
 
     char ts[32];
-    lt_fmt_time(time(NULL), ts, sizeof(ts));
+    sp_fmt_time(time(NULL), ts, sizeof(ts));
 
     const char *base = strrchr(file, '/');
     base = (base != NULL) ? base + 1 : file;
@@ -108,14 +108,14 @@ void lt_log(const char *file, int line, int level, const char *fmt, ...)
 
 /* ================= 时间 ================= */
 
-int64_t lt_now_ms(void)
+int64_t sp_now_ms(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-void lt_fmt_time(time_t t, char *buf, size_t buflen)
+void sp_fmt_time(time_t t, char *buf, size_t buflen)
 {
     struct tm tm;
     localtime_r(&t, &tm);
@@ -124,22 +124,22 @@ void lt_fmt_time(time_t t, char *buf, size_t buflen)
 
 /* ================= 缓冲区 ================= */
 
-void lt_buf_init(struct lt_buf *b)
+void sp_buf_init(struct sp_buf *b)
 {
     b->data = NULL;
     b->len  = 0;
     b->cap  = 0;
 }
 
-void lt_buf_free(struct lt_buf *b)
+void sp_buf_free(struct sp_buf *b)
 {
     free(b->data);
-    lt_buf_init(b);
+    sp_buf_init(b);
 }
 
-void lt_buf_reset(struct lt_buf *b) { b->len = 0; }
+void sp_buf_reset(struct sp_buf *b) { b->len = 0; }
 
-int lt_buf_reserve(struct lt_buf *b, size_t need)
+int sp_buf_reserve(struct sp_buf *b, size_t need)
 {
     if (b->len + need + 1 <= b->cap)
         return 0;
@@ -156,11 +156,11 @@ int lt_buf_reserve(struct lt_buf *b, size_t need)
     return 0;
 }
 
-int lt_buf_append(struct lt_buf *b, const void *data, size_t n)
+int sp_buf_append(struct sp_buf *b, const void *data, size_t n)
 {
     if (n == 0)
         return 0;
-    if (lt_buf_reserve(b, n) < 0)
+    if (sp_buf_reserve(b, n) < 0)
         return -1;
     memcpy(b->data + b->len, data, n);
     b->len += n;
@@ -168,7 +168,7 @@ int lt_buf_append(struct lt_buf *b, const void *data, size_t n)
     return 0;
 }
 
-int lt_buf_appendf(struct lt_buf *b, const char *fmt, ...)
+int sp_buf_appendf(struct sp_buf *b, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -180,7 +180,7 @@ int lt_buf_appendf(struct lt_buf *b, const char *fmt, ...)
         va_end(ap2);
         return -1;
     }
-    if (lt_buf_reserve(b, (size_t)n) < 0) {
+    if (sp_buf_reserve(b, (size_t)n) < 0) {
         va_end(ap2);
         return -1;
     }
@@ -190,7 +190,7 @@ int lt_buf_appendf(struct lt_buf *b, const char *fmt, ...)
     return 0;
 }
 
-int lt_buf_pop_line(struct lt_buf *b, char *out, size_t outcap)
+int sp_buf_pop_line(struct sp_buf *b, char *out, size_t outcap)
 {
     if (b->len == 0 || b->data == NULL)
         return 0;
@@ -217,7 +217,7 @@ int lt_buf_pop_line(struct lt_buf *b, char *out, size_t outcap)
 
 /* ================= 字符串 ================= */
 
-size_t lt_strlcpy(char *dst, const char *src, size_t size)
+size_t sp_strlcpy(char *dst, const char *src, size_t size)
 {
     if (size == 0)
         return 0;
@@ -228,7 +228,7 @@ size_t lt_strlcpy(char *dst, const char *src, size_t size)
     return srclen;
 }
 
-char *lt_trim(char *s)
+char *sp_trim(char *s)
 {
     while (*s != '\0' && isspace((unsigned char)*s))
         s++;
@@ -240,7 +240,7 @@ char *lt_trim(char *s)
     return s;
 }
 
-int lt_parse_int(const char *s, int *out)
+int sp_parse_int(const char *s, int *out)
 {
     if (s == NULL || *s == '\0')
         return -1;
@@ -253,12 +253,12 @@ int lt_parse_int(const char *s, int *out)
     return 0;
 }
 
-int lt_valid_nick(const char *nick)
+int sp_valid_nick(const char *nick)
 {
     if (nick == NULL)
         return 0;
     size_t n = strlen(nick);
-    if (n == 0 || n >= LT_MAX_NICK)
+    if (n == 0 || n >= SP_MAX_NICK)
         return 0;
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)nick[i];
@@ -268,7 +268,7 @@ int lt_valid_nick(const char *nick)
     return 1;
 }
 
-const char *lt_errstr(int err)
+const char *sp_errstr(int err)
 {
     static __thread char buf[128];
     const char *s = strerror(err);

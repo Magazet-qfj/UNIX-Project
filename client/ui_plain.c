@@ -7,7 +7,7 @@
 
 #include <poll.h>
 
-static void print_new_lines(struct lt_client *cl, unsigned long *seen)
+static void print_new_lines(struct sp_client *cl, unsigned long *seen)
 {
     unsigned long total = cl->seq;
     if (total <= *seen)
@@ -23,7 +23,7 @@ static void print_new_lines(struct lt_client *cl, unsigned long *seen)
     *seen = total;
 }
 
-static void handle_command(struct lt_client *cl, char *line)
+static void handle_command(struct sp_client *cl, char *line)
 {
     if (strcmp(line, "/quit") == 0) {
         cl_sendf(cl, "QUIT\n");
@@ -33,7 +33,7 @@ static void handle_command(struct lt_client *cl, char *line)
     } else if (strcmp(line, "/hist") == 0) {
         cl_sendf(cl, "HIST\n");
     } else if (strncmp(line, "/file ", 6) == 0) {
-        cl_sendf(cl, "FILE %s\n", lt_trim(line + 6));
+        cl_sendf(cl, "FILE %s\n", sp_trim(line + 6));
     } else if (strcmp(line, "/help") == 0) {
         printf("命令: /list 在线用户  /hist 历史消息  /file <文件名> 下载  "
                "/quit 退出\n");
@@ -42,9 +42,9 @@ static void handle_command(struct lt_client *cl, char *line)
     }
 }
 
-int ui_run_plain(struct lt_client *cl)
+int ui_run_plain(struct sp_client *cl)
 {
-    printf("LanTalk 命令行模式：直接输入消息回车发送；/help 查看命令，"
+    printf("Sparrow 命令行模式：直接输入消息回车发送；/help 查看命令，"
            "/quit 退出\n");
     fflush(stdout);
 

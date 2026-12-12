@@ -1,10 +1,10 @@
 /*
- * proto.h - LanTalk 线路协议
+ * proto.h - Sparrow 线路协议
  *
  * 一行一条控制报文，文件体是紧跟其后的裸字节，方便用 nc/telnet 调试。
  *
  * 客户端 -> 服务端
- *   LOGIN <nick>            登录（nick 需通过 lt_valid_nick）
+ *   LOGIN <nick>            登录（nick 需通过 sp_valid_nick）
  *   MSG <text...>           广播聊天
  *   LIST                    请求在线用户
  *   HIST                    请求最近 20 条历史消息
@@ -24,13 +24,13 @@
  *   PONG <seq>              心跳回应
  *   PING <seq>              服务端探活（客户端回 PONG）
  */
-#ifndef LANTALK_PROTO_H
-#define LANTALK_PROTO_H
+#ifndef SPARROW_PROTO_H
+#define SPARROW_PROTO_H
 
-#include "lantalk.h"
+#include "sparrow.h"
 
-#define LT_PROTO_MAX_NICK   LT_MAX_NICK
-#define LT_PROTO_MAX_FILE   LT_MAX_LINE
-#define LT_HIST_LIMIT       20
+#define SP_PROTO_MAX_NICK   SP_MAX_NICK
+#define SP_PROTO_MAX_FILE   SP_MAX_LINE
+#define SP_HIST_LIMIT       20
 
-#endif /* LANTALK_PROTO_H */
+#endif /* SPARROW_PROTO_H */

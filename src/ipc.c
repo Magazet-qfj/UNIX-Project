@@ -8,9 +8,9 @@
 
 /* ================= 共享内存 ================= */
 
-struct lt_shared *lt_shared_create(void)
+struct sp_shared *sp_shared_create(void)
 {
-    struct lt_shared *s = mmap(NULL, sizeof(*s), PROT_READ | PROT_WRITE,
+    struct sp_shared *s = mmap(NULL, sizeof(*s), PROT_READ | PROT_WRITE,
                                MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (s == MAP_FAILED) {
         log_error("mmap 共享内存失败: %s", strerror(errno));
@@ -34,7 +34,7 @@ struct lt_shared *lt_shared_create(void)
     return s;
 }
 
-void lt_shared_destroy(struct lt_shared *s)
+void sp_shared_destroy(struct sp_shared *s)
 {
     if (s == NULL)
         return;
@@ -42,7 +42,7 @@ void lt_shared_destroy(struct lt_shared *s)
     munmap(s, sizeof(*s));
 }
 
-int lt_shared_lock(struct lt_shared *s)
+int sp_shared_lock(struct sp_shared *s)
 {
     int rc = pthread_mutex_lock(&s->lock);
 #ifdef PTHREAD_MUTEX_ROBUST
@@ -56,14 +56,14 @@ int lt_shared_lock(struct lt_shared *s)
     return (rc == 0) ? 0 : -1;
 }
 
-void lt_shared_unlock(struct lt_shared *s)
+void sp_shared_unlock(struct sp_shared *s)
 {
     pthread_mutex_unlock(&s->lock);
 }
 
 /* ================= 消息队列 ================= */
 
-int lt_mq_create(void)
+int sp_mq_create(void)
 {
     int qid = msgget(IPC_PRIVATE, IPC_CREAT | 0666);
     if (qid < 0)
@@ -71,13 +71,13 @@ int lt_mq_create(void)
     return qid;
 }
 
-void lt_mq_remove(int qid)
+void sp_mq_remove(int qid)
 {
     if (qid >= 0 && msgctl(qid, IPC_RMID, NULL) < 0)
         log_warn("msgctl(IPC_RMID, %d) 失败: %s", qid, strerror(errno));
 }
 
-int lt_mq_send(int qid, const struct lt_bcast *m)
+int sp_mq_send(int qid, const struct sp_bcast *m)
 {
     if (qid < 0)
         return -1;
@@ -87,7 +87,7 @@ int lt_mq_send(int qid, const struct lt_bcast *m)
     return 0;
 }
 
-int lt_mq_recv(int qid, struct lt_bcast *m)
+int sp_mq_recv(int qid, struct sp_bcast *m)
 {
     if (qid < 0)
         return 0;
@@ -100,20 +100,20 @@ int lt_mq_recv(int qid, struct lt_bcast *m)
 
 /* ================= 在线表 ================= */
 
-int lt_slot_alloc(struct lt_shared *s, pid_t pid, int widx, int fd)
+int sp_slot_alloc(struct sp_shared *s, pid_t pid, int widx, int fd)
 {
-    if (lt_shared_lock(s) < 0)
+    if (sp_shared_lock(s) < 0)
         return -1;
 
     int slot = -1;
-    for (int i = 0; i < LT_MAX_CLIENTS; i++) {
+    for (int i = 0; i < SP_MAX_CLIENTS; i++) {
         if (!s->clients[i].used) {
             slot = i;
             break;
         }
     }
     if (slot >= 0) {
-        struct lt_client_slot *c = &s->clients[slot];
+        struct sp_client_slot *c = &s->clients[slot];
         memset(c, 0, sizeof(*c));
         c->used       = 1;
         c->pid        = pid;
@@ -122,82 +122,82 @@ int lt_slot_alloc(struct lt_shared *s, pid_t pid, int widx, int fd)
         c->login_time = time(NULL);
         c->last_active = c->login_time;
         s->active_clients++;
-        if (widx >= 0 && widx < LT_MAX_WORKERS)
+        if (widx >= 0 && widx < SP_MAX_WORKERS)
             s->worker_conns[widx]++;
     }
-    lt_shared_unlock(s);
+    sp_shared_unlock(s);
     return slot;
 }
 
-void lt_slot_login(struct lt_shared *s, int slot, const char *nick, int uid)
+void sp_slot_login(struct sp_shared *s, int slot, const char *nick, int uid)
 {
-    if (slot < 0 || slot >= LT_MAX_CLIENTS)
+    if (slot < 0 || slot >= SP_MAX_CLIENTS)
         return;
-    if (lt_shared_lock(s) < 0)
+    if (sp_shared_lock(s) < 0)
         return;
-    lt_strlcpy(s->clients[slot].nick, nick, sizeof(s->clients[slot].nick));
+    sp_strlcpy(s->clients[slot].nick, nick, sizeof(s->clients[slot].nick));
     s->clients[slot].uid = uid;
     s->clients[slot].last_active = time(NULL);
-    lt_shared_unlock(s);
+    sp_shared_unlock(s);
 }
 
-void lt_slot_free(struct lt_shared *s, int slot)
+void sp_slot_free(struct sp_shared *s, int slot)
 {
-    if (slot < 0 || slot >= LT_MAX_CLIENTS)
+    if (slot < 0 || slot >= SP_MAX_CLIENTS)
         return;
-    if (lt_shared_lock(s) < 0)
+    if (sp_shared_lock(s) < 0)
         return;
     if (s->clients[slot].used) {
         int widx = s->clients[slot].worker_idx;
-        if (widx >= 0 && widx < LT_MAX_WORKERS && s->worker_conns[widx] > 0)
+        if (widx >= 0 && widx < SP_MAX_WORKERS && s->worker_conns[widx] > 0)
             s->worker_conns[widx]--;
         s->active_clients--;
         if (s->active_clients < 0)
             s->active_clients = 0;
         memset(&s->clients[slot], 0, sizeof(s->clients[slot]));
     }
-    lt_shared_unlock(s);
+    sp_shared_unlock(s);
 }
 
-void lt_slot_touch(struct lt_shared *s, int slot)
+void sp_slot_touch(struct sp_shared *s, int slot)
 {
-    if (slot < 0 || slot >= LT_MAX_CLIENTS)
+    if (slot < 0 || slot >= SP_MAX_CLIENTS)
         return;
-    if (lt_shared_lock(s) < 0)
+    if (sp_shared_lock(s) < 0)
         return;
     if (s->clients[slot].used)
         s->clients[slot].last_active = time(NULL);
-    lt_shared_unlock(s);
+    sp_shared_unlock(s);
 }
 
-int lt_slot_nicks(struct lt_shared *s, int *count,
-                  char nicks[][LT_MAX_NICK], int max)
+int sp_slot_nicks(struct sp_shared *s, int *count,
+                  char nicks[][SP_MAX_NICK], int max)
 {
     int n = 0;
-    if (lt_shared_lock(s) < 0) {
+    if (sp_shared_lock(s) < 0) {
         *count = 0;
         return 0;
     }
-    for (int i = 0; i < LT_MAX_CLIENTS && n < max; i++) {
+    for (int i = 0; i < SP_MAX_CLIENTS && n < max; i++) {
         if (s->clients[i].used && s->clients[i].nick[0] != '\0') {
-            lt_strlcpy(nicks[n], s->clients[i].nick, LT_MAX_NICK);
+            sp_strlcpy(nicks[n], s->clients[i].nick, SP_MAX_NICK);
             n++;
         }
     }
-    lt_shared_unlock(s);
+    sp_shared_unlock(s);
     *count = n;
     return n;
 }
 
-int lt_slot_claim(struct lt_shared *s, int slot, const char *nick, int uid)
+int sp_slot_claim(struct sp_shared *s, int slot, const char *nick, int uid)
 {
-    if (slot < 0 || slot >= LT_MAX_CLIENTS)
+    if (slot < 0 || slot >= SP_MAX_CLIENTS)
         return -1;
-    if (lt_shared_lock(s) < 0)
+    if (sp_shared_lock(s) < 0)
         return -1;
 
     int dup = 0;
-    for (int i = 0; i < LT_MAX_CLIENTS; i++) {
+    for (int i = 0; i < SP_MAX_CLIENTS; i++) {
         if (i != slot && s->clients[i].used &&
             s->clients[i].nick[0] != '\0' &&
             strcmp(s->clients[i].nick, nick) == 0) {
@@ -206,10 +206,10 @@ int lt_slot_claim(struct lt_shared *s, int slot, const char *nick, int uid)
         }
     }
     if (!dup) {
-        lt_strlcpy(s->clients[slot].nick, nick, sizeof(s->clients[slot].nick));
+        sp_strlcpy(s->clients[slot].nick, nick, sizeof(s->clients[slot].nick));
         s->clients[slot].uid = uid;
         s->clients[slot].last_active = time(NULL);
     }
-    lt_shared_unlock(s);
+    sp_shared_unlock(s);
     return dup ? -1 : 0;
 }

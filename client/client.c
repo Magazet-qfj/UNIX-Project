@@ -17,7 +17,7 @@
 
 /* ================= 显示缓冲 ================= */
 
-void cl_addline(struct lt_client *cl, const char *fmt, ...)
+void cl_addline(struct sp_client *cl, const char *fmt, ...)
 {
     char buf[CL_LINE_MAX];
     va_list ap;
@@ -40,7 +40,7 @@ void cl_addline(struct lt_client *cl, const char *fmt, ...)
     }
 }
 
-const char *cl_line(struct lt_client *cl, int idx)
+const char *cl_line(struct sp_client *cl, int idx)
 {
     if (idx < 0 || idx >= cl->nlines)
         return "";
@@ -48,11 +48,11 @@ const char *cl_line(struct lt_client *cl, int idx)
     return cl->lines[pos];
 }
 
-int cl_line_count(struct lt_client *cl) { return cl->nlines; }
+int cl_line_count(struct sp_client *cl) { return cl->nlines; }
 
 /* ================= 发送 ================= */
 
-static int send_all(struct lt_client *cl, const char *data, size_t len)
+static int send_all(struct sp_client *cl, const char *data, size_t len)
 {
     size_t sent = 0;
     while (sent < len) {
@@ -74,7 +74,7 @@ static int send_all(struct lt_client *cl, const char *data, size_t len)
     return 0;
 }
 
-int cl_sendf(struct lt_client *cl, const char *fmt, ...)
+int cl_sendf(struct sp_client *cl, const char *fmt, ...)
 {
     char buf[CL_LINE_MAX];
     va_list ap;
@@ -90,7 +90,7 @@ int cl_sendf(struct lt_client *cl, const char *fmt, ...)
 
 /* ================= 协议处理 ================= */
 
-static void finish_recv_file(struct lt_client *cl)
+static void finish_recv_file(struct sp_client *cl)
 {
     if (cl->recv_fp != NULL) {
         fclose(cl->recv_fp);
@@ -100,9 +100,9 @@ static void finish_recv_file(struct lt_client *cl)
                cl->recv_name, cl->recv_size);
 }
 
-static void start_recv_file(struct lt_client *cl, const char *name, long long size)
+static void start_recv_file(struct sp_client *cl, const char *name, long long size)
 {
-    char path[LT_MAX_PATH * 2];
+    char path[SP_MAX_PATH * 2];
     snprintf(path, sizeof(path), "%s/%s", cl->file_dir, name);
 
     cl->recv_fp = fopen(path, "wb");
@@ -112,16 +112,16 @@ static void start_recv_file(struct lt_client *cl, const char *name, long long si
     }
     cl->recv_remain = size;
     cl->recv_size   = size;
-    lt_strlcpy(cl->recv_name, name, sizeof(cl->recv_name));
+    sp_strlcpy(cl->recv_name, name, sizeof(cl->recv_name));
     cl_addline(cl, "  << 开始接收 %s（%lld 字节）", name, size);
     if (size == 0)
         finish_recv_file(cl);
 }
 
-static void handle_line(struct lt_client *cl, char *line)
+static void handle_line(struct sp_client *cl, char *line)
 {
     char ts[16];
-    lt_fmt_time(time(NULL), ts, sizeof(ts));
+    sp_fmt_time(time(NULL), ts, sizeof(ts));
 
     if (strncmp(line, "MSG ", 4) == 0) {
         char *p = line + 4;
@@ -149,7 +149,7 @@ static void handle_line(struct lt_client *cl, char *line)
         cl_addline(cl, "[%s] %s: %s", ts, nick, text);
     } else if (strncmp(line, "WELCOME ", 8) == 0) {
         cl->online = 1;
-        lt_strlcpy(cl->nick, line + 8, sizeof(cl->nick));
+        sp_strlcpy(cl->nick, line + 8, sizeof(cl->nick));
         cl_addline(cl, "[%s] * 登录成功，昵称 %s", ts, cl->nick);
         cl_sendf(cl, "LIST\n");   /* 登录后自动拉一次在线列表 */
     } else if (strncmp(line, "SYS ", 4) == 0) {
@@ -168,7 +168,7 @@ static void handle_line(struct lt_client *cl, char *line)
         cl->nusers = 0;
         char *tok = strtok(p, " ");
         while (tok != NULL && cl->nusers < 64) {
-            lt_strlcpy(cl->users[cl->nusers], tok, LT_MAX_NICK);
+            sp_strlcpy(cl->users[cl->nusers], tok, SP_MAX_NICK);
             cl->nusers++;
             tok = strtok(NULL, " ");
         }
@@ -193,7 +193,7 @@ static void handle_line(struct lt_client *cl, char *line)
         char *end = NULL;
         long when = strtol(p, &end, 10);
         char hist_ts[16];
-        lt_strlcpy(hist_ts, ts, sizeof(hist_ts));
+        sp_strlcpy(hist_ts, ts, sizeof(hist_ts));
         if (end == sp && when > 0) {
             char *sp2 = strchr(text, ' ');
             if (sp2 == NULL)
@@ -201,7 +201,7 @@ static void handle_line(struct lt_client *cl, char *line)
             *sp2 = '\0';
             nick = text;
             text = sp2 + 1;
-            lt_fmt_time((time_t)when, hist_ts, sizeof(hist_ts));
+            sp_fmt_time((time_t)when, hist_ts, sizeof(hist_ts));
         }
         cl_addline(cl, "[%s]   ~ %s: %s", hist_ts, nick, text);
     } else if (strcmp(line, "HISTEND") == 0) {
@@ -214,7 +214,7 @@ static void handle_line(struct lt_client *cl, char *line)
     } else if (strncmp(line, "PONG", 4) == 0) {
         long long seq = 0;
         if (sscanf(line + 4, "%lld", &seq) == 1 && seq > 0)
-            cl->rtt_ms = lt_now_ms() - seq;
+            cl->rtt_ms = sp_now_ms() - seq;
     } else if (strncmp(line, "PING ", 5) == 0) {
         cl_sendf(cl, "PONG %s\n", line + 5);
     }
@@ -222,7 +222,7 @@ static void handle_line(struct lt_client *cl, char *line)
 
 /* ================= 主循环 ================= */
 
-static void process_input(struct lt_client *cl)
+static void process_input(struct sp_client *cl)
 {
     char line[CL_LINE_MAX];
 
@@ -242,13 +242,13 @@ static void process_input(struct lt_client *cl)
                 finish_recv_file(cl);
             continue;
         }
-        if (!lt_buf_pop_line(&cl->in, line, sizeof(line)))
+        if (!sp_buf_pop_line(&cl->in, line, sizeof(line)))
             break;
         handle_line(cl, line);
     }
 }
 
-int cl_pump(struct lt_client *cl, int timeout_ms)
+int cl_pump(struct sp_client *cl, int timeout_ms)
 {
     unsigned long before = cl->seq;
 
@@ -263,7 +263,7 @@ int cl_pump(struct lt_client *cl, int timeout_ms)
         for (;;) {
             ssize_t n = recv(cl->fd, buf, sizeof(buf), 0);
             if (n > 0) {
-                lt_buf_append(&cl->in, buf, (size_t)n);
+                sp_buf_append(&cl->in, buf, (size_t)n);
                 continue;
             }
             if (n == 0) {
@@ -283,7 +283,7 @@ int cl_pump(struct lt_client *cl, int timeout_ms)
     }
 
     if (cl->online) {
-        int64_t now = lt_now_ms();
+        int64_t now = sp_now_ms();
         if (now - cl->last_ping_ms >= 3000) {
             cl->last_ping_ms = now;
             cl_sendf(cl, "PING %lld\n", (long long)now);
@@ -295,15 +295,15 @@ int cl_pump(struct lt_client *cl, int timeout_ms)
 
 /* ================= 连接 ================= */
 
-int cl_connect(struct lt_client *cl, const char *host, int port,
+int cl_connect(struct sp_client *cl, const char *host, int port,
                const char *nick, char *err, size_t errlen)
 {
     memset(cl, 0, sizeof(*cl));
     cl->fd = -1;
     cl->port = port;
-    lt_strlcpy(cl->host, host, sizeof(cl->host));
-    lt_strlcpy(cl->nick, nick, sizeof(cl->nick));
-    lt_strlcpy(cl->file_dir, "./downloads", sizeof(cl->file_dir));
+    sp_strlcpy(cl->host, host, sizeof(cl->host));
+    sp_strlcpy(cl->nick, nick, sizeof(cl->nick));
+    sp_strlcpy(cl->file_dir, "./downloads", sizeof(cl->file_dir));
 
     cl->caplines = CL_MAX_LINES;
     cl->lines = calloc((size_t)cl->caplines, sizeof(char *));
@@ -311,13 +311,13 @@ int cl_connect(struct lt_client *cl, const char *host, int port,
         snprintf(err, errlen, "内存不足");
         return -1;
     }
-    lt_buf_init(&cl->in);
+    sp_buf_init(&cl->in);
 
-    cl->fd = lt_tcp_connect(host, port, 3000, err, errlen);
+    cl->fd = sp_tcp_connect(host, port, 3000, err, errlen);
     if (cl->fd < 0)
         return -1;
 
-    if (lt_set_nonblock(cl->fd) < 0) {
+    if (sp_set_nonblock(cl->fd) < 0) {
         snprintf(err, errlen, "设置非阻塞失败: %s", strerror(errno));
         close(cl->fd);
         cl->fd = -1;
@@ -330,12 +330,12 @@ int cl_connect(struct lt_client *cl, const char *host, int port,
         cl->fd = -1;
         return -1;
     }
-    cl->last_ping_ms = lt_now_ms();
+    cl->last_ping_ms = sp_now_ms();
     cl_addline(cl, " * 正在连接 %s:%d ...", host, port);
     return 0;
 }
 
-void cl_close(struct lt_client *cl)
+void cl_close(struct sp_client *cl)
 {
     if (cl->fd >= 0) {
         close(cl->fd);
@@ -352,7 +352,7 @@ void cl_close(struct lt_client *cl)
     free(cl->lines);
     cl->lines = NULL;
     cl->nlines = 0;
-    lt_buf_free(&cl->in);
+    sp_buf_free(&cl->in);
 }
 
 /* ================= 入口 ================= */
@@ -361,7 +361,7 @@ static void usage_client(const char *prog)
 {
     printf("用法: %s [选项]\n\n", prog);
     printf("  -H, --host ADDR   服务器地址（默认 127.0.0.1）\n");
-    printf("  -p, --port N      端口（默认 %d）\n", LT_DEFAULT_PORT);
+    printf("  -p, --port N      端口（默认 %d）\n", SP_DEFAULT_PORT);
     printf("  -n, --nick NAME   昵称（默认取 $USER）\n");
     printf("  -P, --plain       纯命令行模式（不启用 ncurses）\n");
     printf("  -d, --dir DIR     接收文件的目录（默认 ./downloads）\n");
@@ -371,11 +371,11 @@ static void usage_client(const char *prog)
 int main(int argc, char **argv)
 {
     const char *host = "127.0.0.1";
-    int port = LT_DEFAULT_PORT;
+    int port = SP_DEFAULT_PORT;
     int plain = 0;
-    char nick[LT_MAX_NICK];
-    char dir[LT_MAX_PATH];
-    lt_strlcpy(dir, "./downloads", sizeof(dir));
+    char nick[SP_MAX_NICK];
+    char dir[SP_MAX_PATH];
+    sp_strlcpy(dir, "./downloads", sizeof(dir));
 
     const char *user = getenv("USER");
     if (user == NULL || *user == '\0')
@@ -397,22 +397,22 @@ int main(int argc, char **argv)
         switch (opt) {
         case 'H': host = optarg; break;
         case 'p':
-            if (lt_parse_int(optarg, &port) < 0 || port <= 0 || port > 65535) {
+            if (sp_parse_int(optarg, &port) < 0 || port <= 0 || port > 65535) {
                 fprintf(stderr, "端口非法\n");
                 return 1;
             }
             break;
         case 'n':
-            lt_strlcpy(nick, optarg, sizeof(nick));
+            sp_strlcpy(nick, optarg, sizeof(nick));
             break;
         case 'P': plain = 1; break;
-        case 'd': lt_strlcpy(dir, optarg, sizeof(dir)); break;
+        case 'd': sp_strlcpy(dir, optarg, sizeof(dir)); break;
         case 'h': usage_client(argv[0]); return 0;
         default:  usage_client(argv[0]); return 1;
         }
     }
 
-    if (!lt_valid_nick(nick)) {
+    if (!sp_valid_nick(nick)) {
         fprintf(stderr, "昵称非法：%s\n", nick);
         return 1;
     }
@@ -420,19 +420,19 @@ int main(int argc, char **argv)
     if (!isatty(STDIN_FILENO))
         plain = 1;
 
-    struct lt_client cl;
+    struct sp_client cl;
     char err[256];
     if (cl_connect(&cl, host, port, nick, err, sizeof(err)) < 0) {
         fprintf(stderr, "连接 %s:%d 失败：%s\n", host, port, err);
         return 1;
     }
-    lt_strlcpy(cl.file_dir, dir, sizeof(cl.file_dir));
+    sp_strlcpy(cl.file_dir, dir, sizeof(cl.file_dir));
     mkdir(cl.file_dir, 0755);
 
     signal(SIGPIPE, SIG_IGN);
 
     int rc;
-#ifdef LT_NO_CURSES
+#ifdef SP_NO_CURSES
     plain = 1;
     (void)plain;
     rc = ui_run_plain(&cl);

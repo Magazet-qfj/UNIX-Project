@@ -1,7 +1,7 @@
 # 构建产物
 *.o
-lantalk-server
-lantalk-client
+sparrow-server
+sparrow-client
 
 # 运行时数据
 *.db
