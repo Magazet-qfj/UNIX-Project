@@ -107,7 +107,7 @@ static void start_recv_file(struct sc_client *cl, const char *name, long long si
 
     cl->recv_fp = fopen(path, "wb");
     if (cl->recv_fp == NULL) {
-        cl_addline(cl, "  ! 无法写入文件 %s: %s（仍然接收并丢弃）",
+        cl_addline(cl, "  ! 无法写入文件 %s: %s，数据丢弃",
                    path, strerror(errno));
     }
     cl->recv_remain = size;

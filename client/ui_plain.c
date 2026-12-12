@@ -38,7 +38,7 @@ static void handle_command(struct sc_client *cl, char *line)
         printf("命令: /list 在线用户  /hist 历史消息  /file <文件名> 下载  "
                "/quit 退出\n");
     } else {
-        printf("未知命令: %s（/help 查看帮助）\n", line);
+        printf("未知命令: %s，输入 /help 查看命令\n", line);
     }
 }
 

@@ -68,7 +68,7 @@ static void *client_thread(void *arg)
     struct sclient *c = arg;
     char line[SC_MAX_LINE];
 
-    sclient_printf(c, "SYS 欢迎使用 SimpleChat 同步版 %s\n",
+    sclient_printf(c, "SYS SimpleChat 同步版 %s\n",
                    SC_VERSION);
 
     while (!g_stop) {
