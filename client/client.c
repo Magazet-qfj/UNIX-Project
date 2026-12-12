@@ -361,7 +361,7 @@ static void usage_client(const char *prog)
     printf("用法: %s [选项]\n\n", prog);
     printf("  -H, --host ADDR   服务器地址（默认 127.0.0.1）\n");
     printf("  -p, --port N      端口（默认 %d）\n", SC_DEFAULT_PORT);
-    printf("  -n, --nick NAME   昵称（不填则启动时提示输入）\n");
+    printf("  -n, --nick NAME   昵称，省略则提示输入\n");
     printf("  -P, --plain       纯命令行模式（不启用 ncurses）\n");
     printf("  -d, --dir DIR     接收文件的目录（默认 ./downloads）\n");
     printf("  -h, --help        帮助\n");
@@ -416,7 +416,7 @@ int main(int argc, char **argv)
     if (!nick_given && isatty(STDIN_FILENO)) {
         char line[SC_MAX_NICK];
         printf("SimpleChat 客户端\n");
-        printf("请输入昵称（直接回车用 %s）: ", nick);
+        printf("昵称: ");
         fflush(stdout);
         if (fgets(line, sizeof(line), stdin) != NULL) {
             char *p = sc_trim(line);
