@@ -754,7 +754,7 @@ static void accept_all(struct sc_loop *lp)
             continue;
         }
 
-        conn_printf(c, "SYS SimpleChat %s 欢迎，请用 LOGIN <nick> 登录\n",
+        conn_printf(c, "SYS 欢迎使用 SimpleChat %s\n",
                     SC_VERSION);
         log_debug("新连接 %s -> slot=%d", c->peer, slot);
     }

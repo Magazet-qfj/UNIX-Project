@@ -150,7 +150,7 @@ static void handle_line(struct sc_client *cl, char *line)
     } else if (strncmp(line, "WELCOME ", 8) == 0) {
         cl->online = 1;
         sc_strlcpy(cl->nick, line + 8, sizeof(cl->nick));
-        cl_addline(cl, "[%s] * 登录成功，昵称 %s", ts, cl->nick);
+        cl_addline(cl, "[%s] * %s 已登录", ts, cl->nick);
         cl_sendf(cl, "LIST\n");   /* 登录后自动拉一次在线列表 */
     } else if (strncmp(line, "SYS ", 4) == 0) {
         cl_addline(cl, "[%s] * %s", ts, line + 4);
@@ -175,10 +175,10 @@ static void handle_line(struct sc_client *cl, char *line)
         char buf[512];
         size_t off = 0;
         off += (size_t)snprintf(buf + off, sizeof(buf) - off,
-                                "[%s] * 在线 %d 人:", ts, count);
+                                "[%s] * 在线 %d 人：", ts, count);
         for (int i = 0; i < cl->nusers && off < sizeof(buf) - 40; i++)
             off += (size_t)snprintf(buf + off, sizeof(buf) - off,
-                                    " %s", cl->users[i]);
+                                    "%s%s", i ? "、" : "", cl->users[i]);
         cl_addline(cl, "%s", buf);
     } else if (strncmp(line, "HIST ", 5) == 0) {
         char *p = line + 5;
@@ -331,7 +331,7 @@ int cl_connect(struct sc_client *cl, const char *host, int port,
         return -1;
     }
     cl->last_ping_ms = sc_now_ms();
-    cl_addline(cl, " * 正在连接 %s:%d ...", host, port);
+    cl_addline(cl, " * 正在连接 %s:%d", host, port);
     return 0;
 }
 

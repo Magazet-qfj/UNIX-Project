@@ -44,7 +44,7 @@ static void handle_command(struct sc_client *cl, char *line)
 
 int ui_run_plain(struct sc_client *cl)
 {
-    printf("SimpleChat 命令行模式：直接输入消息回车发送；/help 查看命令，"
+    printf("SimpleChat 命令行模式：输入消息回车发送，/help 看命令，"
            "/quit 退出\n");
     fflush(stdout);
 

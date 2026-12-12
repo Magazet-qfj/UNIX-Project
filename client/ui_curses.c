@@ -61,7 +61,7 @@ static void draw_status(struct sc_client *cl)
     werase(g_status);
     wattron(g_status, A_REVERSE);
     mvwprintw(g_status, 0, 0, " SimpleChat %s ", SC_VERSION);
-    mvwprintw(g_status, 0, 16, "| %s | 在线 %d 人 | RTT %lldms | %s ",
+    mvwprintw(g_status, 0, 19, "| %s | 在线 %d 人 | RTT %lldms | %s ",
               cl->nick[0] ? cl->nick : "?", cl->nusers,
               (long long)cl->rtt_ms, ts);
     wattroff(g_status, A_REVERSE);
@@ -106,7 +106,7 @@ static void draw_input(struct sc_client *cl)
     werase(g_hint);
     wattron(g_hint, A_DIM);
     mvwaddnstr(g_hint, 0, 0,
-               "Enter 发送 | /list /hist /file <文件名> /quit | "
+               "回车 发送 | /list 在线 | /hist 历史 | /file 文件名 | /quit 退出 | "
                "PgUp/PgDn 翻页 | Ctrl+C 退出", cols - 1);
     wattroff(g_hint, A_DIM);
     wrefresh(g_hint);
