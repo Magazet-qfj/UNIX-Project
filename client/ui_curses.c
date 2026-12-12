@@ -141,6 +141,11 @@ static void submit(struct sc_client *cl)
         cl_addline(cl, " * 未知命令: %s", line);
     } else {
         cl_sendf(cl, "MSG %s\n", line);
+        if (cl->online) {
+            char ts[16];
+            sc_fmt_time(time(NULL), ts, sizeof(ts));
+            cl_addline(cl, "[%s] %s: %s", ts, cl->nick, line);
+        }
     }
 }
 

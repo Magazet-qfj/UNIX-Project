@@ -140,6 +140,8 @@ static int conn_printf(struct conn *c, const char *fmt, ...)
 }
 
 static void conn_destroy(struct conn *c);
+static void send_userlist(struct conn *c);
+static void broadcast_userlist(struct sc_loop *lp);
 
 static void conn_maybe_finish(struct conn *c)
 {
@@ -216,6 +218,8 @@ static void conn_destroy(struct conn *c)
 
     if (c->slot >= 0 && c->slot < SC_MAX_CLIENTS && lp->conns[c->slot] == c)
         lp->conns[c->slot] = NULL;
+
+    broadcast_userlist(lp);
 
     c->state = CONN_FREE;
     sc_buf_free(&c->in);
@@ -399,6 +403,41 @@ static void broadcast_msg(struct sc_loop *lp, struct conn *from, const char *tex
     }
 }
 
+static void broadcast_userlist(struct sc_loop *lp)
+{
+    for (int i = 0; i < SC_MAX_CLIENTS; i++) {
+        struct conn *c = lp->conns[i];
+        if (c != NULL && c->logged_in)
+            send_userlist(c);
+    }
+
+    struct sc_bcast m;
+    memset(&m, 0, sizeof(m));
+    m.mtype = 1;
+    m.kind = 1;
+    m.origin_slot = -1;
+
+    struct sc_shared *shm = lp->shm;
+    int qids[SC_MAX_WORKERS];
+    pid_t pids[SC_MAX_WORKERS];
+    sc_shared_lock(shm);
+    for (int i = 0; i < SC_MAX_WORKERS; i++) {
+        qids[i] = shm->worker_mq[i];
+        pids[i] = shm->worker_pid[i];
+    }
+    sc_shared_unlock(shm);
+
+    for (int i = 0; i < SC_MAX_WORKERS; i++) {
+        if (i == lp->idx || pids[i] <= 0 || qids[i] < 0)
+            continue;
+        for (int tries = 0; tries < 3; tries++) {
+            if (sc_mq_send(qids[i], &m) == 0)
+                break;
+            usleep(1000);
+        }
+    }
+}
+
 static void drain_mq(struct sc_loop *lp)
 {
     struct sc_bcast m;
@@ -408,6 +447,14 @@ static void drain_mq(struct sc_loop *lp)
     sc_shared_unlock(lp->shm);
 
     while (sc_mq_recv(qid, &m) == 1) {
+        if (m.kind == 1) {
+            for (int i = 0; i < SC_MAX_CLIENTS; i++) {
+                struct conn *c = lp->conns[i];
+                if (c != NULL && c->logged_in)
+                    send_userlist(c);
+            }
+            continue;
+        }
         for (int i = 0; i < SC_MAX_CLIENTS; i++) {
             struct conn *c = lp->conns[i];
             if (c == NULL || !c->logged_in)
@@ -462,11 +509,12 @@ static void do_login(struct conn *c, const char *arg)
 
     conn_printf(c, "WELCOME %s\n", nick);
     submit_history(c, 0);   /* 晚进来的人也能看到最近的聊天 */
+    broadcast_userlist(c->lp);
     log_info("用户上线 nick=%s slot=%d worker=%d uid=%d",
              nick, c->slot, c->lp->idx, uid);
 }
 
-static void do_list(struct conn *c)
+static void send_userlist(struct conn *c)
 {
     char nicks[64][SC_MAX_NICK];
     int count = 0;
@@ -480,6 +528,11 @@ static void do_list(struct conn *c)
     sc_buf_append(&b, "\n", 1);
     conn_send(c, b.data ? b.data : "\n", b.len);
     sc_buf_free(&b);
+}
+
+static void do_list(struct conn *c)
+{
+    send_userlist(c);
 }
 
 static void do_file(struct conn *c, const char *arg)

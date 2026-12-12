@@ -55,6 +55,7 @@ struct sc_bcast {
     int  origin_slot;              /* 发送者在共享表中的下标，用来跳过自己 */
     char nick[SC_MAX_NICK];
     char text[SC_BCAST_TEXT];
+    int  kind;   /* 0=聊天，1=在线列表变化 */
 };
 
 /* ---- 共享内存 ---- */
