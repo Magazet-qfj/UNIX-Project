@@ -1,10 +1,10 @@
 /*
- * proto.h - Sparrow 线路协议
+ * proto.h - SimpleChat 线路协议
  *
  * 一行一条控制报文，文件体是紧跟其后的裸字节，方便用 nc/telnet 调试。
  *
  * 客户端 -> 服务端
- *   LOGIN <nick>            登录（nick 需通过 sp_valid_nick）
+ *   LOGIN <nick>            登录（nick 需通过 sc_valid_nick）
  *   MSG <text...>           广播聊天
  *   LIST                    请求在线用户
  *   HIST                    请求最近 20 条历史消息
@@ -24,13 +24,13 @@
  *   PONG <seq>              心跳回应
  *   PING <seq>              服务端探活（客户端回 PONG）
  */
-#ifndef SPARROW_PROTO_H
-#define SPARROW_PROTO_H
+#ifndef SIMPLECHAT_PROTO_H
+#define SIMPLECHAT_PROTO_H
 
-#include "sparrow.h"
+#include "simplechat.h"
 
-#define SP_PROTO_MAX_NICK   SP_MAX_NICK
-#define SP_PROTO_MAX_FILE   SP_MAX_LINE
-#define SP_HIST_LIMIT       20
+#define SC_PROTO_MAX_NICK   SC_MAX_NICK
+#define SC_PROTO_MAX_FILE   SC_MAX_LINE
+#define SC_HIST_LIMIT       20
 
-#endif /* SPARROW_PROTO_H */
+#endif /* SIMPLECHAT_PROTO_H */

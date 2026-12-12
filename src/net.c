@@ -3,7 +3,7 @@
  */
 #include "net.h"
 
-int sp_set_nonblock(int fd)
+int sc_set_nonblock(int fd)
 {
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags < 0)
@@ -11,7 +11,7 @@ int sp_set_nonblock(int fd)
     return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
 
-int sp_set_cloexec(int fd)
+int sc_set_cloexec(int fd)
 {
     int flags = fcntl(fd, F_GETFD, 0);
     if (flags < 0)
@@ -19,13 +19,13 @@ int sp_set_cloexec(int fd)
     return fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
 }
 
-int sp_set_nodelay(int fd)
+int sc_set_nodelay(int fd)
 {
     int on = 1;
     return setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
 }
 
-int sp_tcp_listen(const char *bind_addr, int port, int backlog,
+int sc_tcp_listen(const char *bind_addr, int port, int backlog,
                   int reuseport, char *err, size_t errlen)
 {
     struct sockaddr_in addr;
@@ -46,7 +46,7 @@ int sp_tcp_listen(const char *bind_addr, int port, int backlog,
         snprintf(err, errlen, "socket: %s", strerror(errno));
         return -1;
     }
-    sp_set_cloexec(fd);
+    sc_set_cloexec(fd);
 
     int on = 1;
     if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) < 0) {
@@ -77,7 +77,7 @@ int sp_tcp_listen(const char *bind_addr, int port, int backlog,
         close(fd);
         return -1;
     }
-    if (sp_set_nonblock(fd) < 0) {
+    if (sc_set_nonblock(fd) < 0) {
         snprintf(err, errlen, "nonblock: %s", strerror(errno));
         close(fd);
         return -1;
@@ -104,7 +104,7 @@ static int wait_fd(int fd, short events, int timeout_ms)
     return 1;
 }
 
-int sp_tcp_connect(const char *host, int port, int timeout_ms,
+int sc_tcp_connect(const char *host, int port, int timeout_ms,
                    char *err, size_t errlen)
 {
     struct sockaddr_in addr;
@@ -122,8 +122,8 @@ int sp_tcp_connect(const char *host, int port, int timeout_ms,
         snprintf(err, errlen, "socket: %s", strerror(errno));
         return -1;
     }
-    sp_set_cloexec(fd);
-    sp_set_nodelay(fd);
+    sc_set_cloexec(fd);
+    sc_set_nodelay(fd);
 
     if (timeout_ms <= 0) {
         if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
@@ -177,11 +177,11 @@ int sp_tcp_connect(const char *host, int port, int timeout_ms,
     return fd;
 }
 
-const char *sp_sock_ntop(const struct sockaddr *sa, socklen_t salen,
+const char *sc_sock_ntop(const struct sockaddr *sa, socklen_t salen,
                          char *buf, size_t buflen)
 {
     if (sa == NULL) {
-        sp_strlcpy(buf, "?", buflen);
+        sc_strlcpy(buf, "?", buflen);
         return buf;
     }
     if (sa->sa_family == AF_INET) {
@@ -190,13 +190,13 @@ const char *sp_sock_ntop(const struct sockaddr *sa, socklen_t salen,
         inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip));
         snprintf(buf, buflen, "%s:%d", ip, ntohs(sin->sin_port));
     } else {
-        sp_strlcpy(buf, "?", buflen);
+        sc_strlcpy(buf, "?", buflen);
     }
     (void)salen;
     return buf;
 }
 
-ssize_t sp_read_full(int fd, void *buf, size_t n)
+ssize_t sc_read_full(int fd, void *buf, size_t n)
 {
     size_t got = 0;
     char *p = buf;
@@ -214,7 +214,7 @@ ssize_t sp_read_full(int fd, void *buf, size_t n)
     return (ssize_t)got;
 }
 
-ssize_t sp_write_full(int fd, const void *buf, size_t n)
+ssize_t sc_write_full(int fd, const void *buf, size_t n)
 {
     size_t sent = 0;
     const char *p = buf;
@@ -230,7 +230,7 @@ ssize_t sp_write_full(int fd, const void *buf, size_t n)
     return (ssize_t)sent;
 }
 
-ssize_t sp_read_line(int fd, char *buf, size_t cap)
+ssize_t sc_read_line(int fd, char *buf, size_t cap)
 {
     size_t used = 0;
     while (used + 1 < cap) {

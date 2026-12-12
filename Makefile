@@ -1,4 +1,4 @@
-# Sparrow - 多进程/多线程局域网聊天与文件传输系统
+# SimpleChat - 多进程/多线程局域网聊天与文件传输系统
 #
 # 依赖（Linux）：
 #   gcc / make / pthread
@@ -47,7 +47,7 @@ CFLAGS     += $(shell pkg-config --cflags sqlite3 2>/dev/null)
 LDLIBS     += -lsqlite3
 else
 SERVER_SRC += src/store_mem.c
-CFLAGS     += -DSP_NO_SQLITE
+CFLAGS     += -DSC_NO_SQLITE
 endif
 
 CLIENT_SRC := client/client.c client/ui_plain.c $(COMMON_SRC)
@@ -57,7 +57,7 @@ CFLAGS     += $(shell pkg-config --cflags ncursesw 2>/dev/null || \
                      pkg-config --cflags ncurses 2>/dev/null)
 LDLIBS     += $(shell pkg-config --libs ncursesw 2>/dev/null || echo -lncurses)
 else
-CFLAGS     += -DSP_NO_CURSES
+CFLAGS     += -DSC_NO_CURSES
 endif
 
 SERVER_OBJ := $(SERVER_SRC:.c=.o)
@@ -66,12 +66,12 @@ CLIENT_OBJ := $(CLIENT_SRC:.c=.o)
 # ---------- 目标 ----------
 .PHONY: all clean run sync demo info
 
-all: sparrow-server sparrow-client
+all: simplechat-server simplechat-client
 
-sparrow-server: $(SERVER_OBJ)
+simplechat-server: $(SERVER_OBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-sparrow-client: $(CLIENT_OBJ)
+simplechat-client: $(CLIENT_OBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 %.o: %.c
@@ -81,15 +81,15 @@ info:
 	@echo "SQLite 后端 : $(HAVE_SQLITE)"
 	@echo "ncurses 界面: $(HAVE_CURSES)"
 
-run: sparrow-server
-	./sparrow-server -v
+run: simplechat-server
+	./simplechat-server -v
 
-sync: sparrow-server
-	./sparrow-server -S -p 9528 -v
+sync: simplechat-server
+	./simplechat-server -S -p 9528 -v
 
 demo: all
 	@bash test/demo.sh
 
 clean:
-	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) sparrow-server sparrow-client
+	rm -f $(SERVER_OBJ) $(CLIENT_OBJ) simplechat-server simplechat-client
 	rm -f src/*.o client/*.o

@@ -1,7 +1,7 @@
 /*
  * common.c - 配置、日志、时间、缓冲区与字符串工具
  */
-#include "sparrow.h"
+#include "simplechat.h"
 
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -10,13 +10,13 @@
 
 /* ================= 配置 ================= */
 
-void sp_config_defaults(struct sp_config *cfg)
+void sc_config_defaults(struct sc_config *cfg)
 {
     memset(cfg, 0, sizeof(*cfg));
-    cfg->port               = SP_DEFAULT_PORT;
-    sp_strlcpy(cfg->bind_addr, "0.0.0.0", sizeof(cfg->bind_addr));
-    sp_strlcpy(cfg->share_dir, "./share", sizeof(cfg->share_dir));
-    sp_strlcpy(cfg->db_path, "./sparrow.db", sizeof(cfg->db_path));
+    cfg->port               = SC_DEFAULT_PORT;
+    sc_strlcpy(cfg->bind_addr, "0.0.0.0", sizeof(cfg->bind_addr));
+    sc_strlcpy(cfg->share_dir, "./share", sizeof(cfg->share_dir));
+    sc_strlcpy(cfg->db_path, "./simplechat.db", sizeof(cfg->db_path));
     cfg->log_path[0]        = '\0';
     cfg->min_workers        = 2;
     cfg->max_workers        = 8;
@@ -34,18 +34,18 @@ void sp_config_defaults(struct sp_config *cfg)
 /* ================= 日志 ================= */
 
 static int  g_log_fd    = -1;
-static int  g_log_level = SP_LOG_INFO;
+static int  g_log_level = SC_LOG_INFO;
 static int  g_log_stderr = 1;
 static pthread_mutex_t g_log_lock = PTHREAD_MUTEX_INITIALIZER;
 
-void sp_log_init(const char *path, int level, int to_stderr)
+void sc_log_init(const char *path, int level, int to_stderr)
 {
     g_log_level  = level;
     g_log_stderr = to_stderr;
     if (path != NULL && path[0] != '\0') {
         int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
         if (fd < 0) {
-            fprintf(stderr, "[sparrow] 无法打开日志文件 %s: %s\n",
+            fprintf(stderr, "[simplechat] 无法打开日志文件 %s: %s\n",
                     path, strerror(errno));
             return;
         }
@@ -53,9 +53,9 @@ void sp_log_init(const char *path, int level, int to_stderr)
     }
 }
 
-void sp_log_set_level(int level) { g_log_level = level; }
+void sc_log_set_level(int level) { g_log_level = level; }
 
-void sp_log_close(void)
+void sc_log_close(void)
 {
     if (g_log_fd >= 0) {
         close(g_log_fd);
@@ -66,14 +66,14 @@ void sp_log_close(void)
 static const char *level_name(int level)
 {
     switch (level) {
-    case SP_LOG_ERROR: return "ERROR";
-    case SP_LOG_WARN:  return "WARN ";
-    case SP_LOG_INFO:  return "INFO ";
+    case SC_LOG_ERROR: return "ERROR";
+    case SC_LOG_WARN:  return "WARN ";
+    case SC_LOG_INFO:  return "INFO ";
     default:           return "DEBUG";
     }
 }
 
-void sp_log(const char *file, int line, int level, const char *fmt, ...)
+void sc_log(const char *file, int line, int level, const char *fmt, ...)
 {
     if (level > g_log_level)
         return;
@@ -85,7 +85,7 @@ void sp_log(const char *file, int line, int level, const char *fmt, ...)
     va_end(ap);
 
     char ts[32];
-    sp_fmt_time(time(NULL), ts, sizeof(ts));
+    sc_fmt_time(time(NULL), ts, sizeof(ts));
 
     const char *base = strrchr(file, '/');
     base = (base != NULL) ? base + 1 : file;
@@ -108,14 +108,14 @@ void sp_log(const char *file, int line, int level, const char *fmt, ...)
 
 /* ================= 时间 ================= */
 
-int64_t sp_now_ms(void)
+int64_t sc_now_ms(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-void sp_fmt_time(time_t t, char *buf, size_t buflen)
+void sc_fmt_time(time_t t, char *buf, size_t buflen)
 {
     struct tm tm;
     localtime_r(&t, &tm);
@@ -124,22 +124,22 @@ void sp_fmt_time(time_t t, char *buf, size_t buflen)
 
 /* ================= 缓冲区 ================= */
 
-void sp_buf_init(struct sp_buf *b)
+void sc_buf_init(struct sc_buf *b)
 {
     b->data = NULL;
     b->len  = 0;
     b->cap  = 0;
 }
 
-void sp_buf_free(struct sp_buf *b)
+void sc_buf_free(struct sc_buf *b)
 {
     free(b->data);
-    sp_buf_init(b);
+    sc_buf_init(b);
 }
 
-void sp_buf_reset(struct sp_buf *b) { b->len = 0; }
+void sc_buf_reset(struct sc_buf *b) { b->len = 0; }
 
-int sp_buf_reserve(struct sp_buf *b, size_t need)
+int sc_buf_reserve(struct sc_buf *b, size_t need)
 {
     if (b->len + need + 1 <= b->cap)
         return 0;
@@ -156,11 +156,11 @@ int sp_buf_reserve(struct sp_buf *b, size_t need)
     return 0;
 }
 
-int sp_buf_append(struct sp_buf *b, const void *data, size_t n)
+int sc_buf_append(struct sc_buf *b, const void *data, size_t n)
 {
     if (n == 0)
         return 0;
-    if (sp_buf_reserve(b, n) < 0)
+    if (sc_buf_reserve(b, n) < 0)
         return -1;
     memcpy(b->data + b->len, data, n);
     b->len += n;
@@ -168,7 +168,7 @@ int sp_buf_append(struct sp_buf *b, const void *data, size_t n)
     return 0;
 }
 
-int sp_buf_appendf(struct sp_buf *b, const char *fmt, ...)
+int sc_buf_appendf(struct sc_buf *b, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -180,7 +180,7 @@ int sp_buf_appendf(struct sp_buf *b, const char *fmt, ...)
         va_end(ap2);
         return -1;
     }
-    if (sp_buf_reserve(b, (size_t)n) < 0) {
+    if (sc_buf_reserve(b, (size_t)n) < 0) {
         va_end(ap2);
         return -1;
     }
@@ -190,7 +190,7 @@ int sp_buf_appendf(struct sp_buf *b, const char *fmt, ...)
     return 0;
 }
 
-int sp_buf_pop_line(struct sp_buf *b, char *out, size_t outcap)
+int sc_buf_pop_line(struct sc_buf *b, char *out, size_t outcap)
 {
     if (b->len == 0 || b->data == NULL)
         return 0;
@@ -217,7 +217,7 @@ int sp_buf_pop_line(struct sp_buf *b, char *out, size_t outcap)
 
 /* ================= 字符串 ================= */
 
-size_t sp_strlcpy(char *dst, const char *src, size_t size)
+size_t sc_strlcpy(char *dst, const char *src, size_t size)
 {
     if (size == 0)
         return 0;
@@ -228,7 +228,7 @@ size_t sp_strlcpy(char *dst, const char *src, size_t size)
     return srclen;
 }
 
-char *sp_trim(char *s)
+char *sc_trim(char *s)
 {
     while (*s != '\0' && isspace((unsigned char)*s))
         s++;
@@ -240,7 +240,7 @@ char *sp_trim(char *s)
     return s;
 }
 
-int sp_parse_int(const char *s, int *out)
+int sc_parse_int(const char *s, int *out)
 {
     if (s == NULL || *s == '\0')
         return -1;
@@ -253,12 +253,12 @@ int sp_parse_int(const char *s, int *out)
     return 0;
 }
 
-int sp_valid_nick(const char *nick)
+int sc_valid_nick(const char *nick)
 {
     if (nick == NULL)
         return 0;
     size_t n = strlen(nick);
-    if (n == 0 || n >= SP_MAX_NICK)
+    if (n == 0 || n >= SC_MAX_NICK)
         return 0;
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)nick[i];
@@ -268,7 +268,7 @@ int sp_valid_nick(const char *nick)
     return 1;
 }
 
-const char *sp_errstr(int err)
+const char *sc_errstr(int err)
 {
     static __thread char buf[128];
     const char *s = strerror(err);

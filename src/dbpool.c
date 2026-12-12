@@ -8,10 +8,10 @@
 
 #include <pthread.h>
 
-struct sp_dbpool {
+struct sc_dbpool {
     pthread_mutex_t        lock;
     pthread_cond_t         available;
-    struct sp_store_conn  *items;
+    struct sc_store_conn  *items;
     int                   *free_stack;
     int                    nfree;
     int                    size;
@@ -19,12 +19,12 @@ struct sp_dbpool {
     int                    closed;
 };
 
-struct sp_dbpool *sp_dbpool_create(const char *dsn, int size)
+struct sc_dbpool *sc_dbpool_create(const char *dsn, int size)
 {
     if (size <= 0)
         size = 1;
 
-    struct sp_dbpool *p = calloc(1, sizeof(*p));
+    struct sc_dbpool *p = calloc(1, sizeof(*p));
     if (p == NULL)
         return NULL;
 
@@ -43,10 +43,10 @@ struct sp_dbpool *sp_dbpool_create(const char *dsn, int size)
 
     for (int i = 0; i < size; i++) {
         p->items[i].id = i;
-        if (sp_store_conn_open(&p->items[i], dsn) < 0) {
+        if (sc_store_conn_open(&p->items[i], dsn) < 0) {
             log_error("连接池：第 %d 个连接初始化失败", i);
             for (int j = 0; j < i; j++)
-                sp_store_conn_close(&p->items[j]);
+                sc_store_conn_close(&p->items[j]);
             pthread_mutex_destroy(&p->lock);
             pthread_cond_destroy(&p->available);
             free(p->items);
@@ -59,7 +59,7 @@ struct sp_dbpool *sp_dbpool_create(const char *dsn, int size)
     return p;
 }
 
-struct sp_store_conn *sp_dbpool_acquire(struct sp_dbpool *p, int timeout_ms)
+struct sc_store_conn *sc_dbpool_acquire(struct sc_dbpool *p, int timeout_ms)
 {
     if (p == NULL)
         return NULL;
@@ -86,13 +86,13 @@ struct sp_store_conn *sp_dbpool_acquire(struct sp_dbpool *p, int timeout_ms)
 
     int idx = p->free_stack[--p->nfree];
     p->in_use++;
-    struct sp_store_conn *c = &p->items[idx];
-    c->last_used_ms = (time_t)sp_now_ms();
+    struct sc_store_conn *c = &p->items[idx];
+    c->last_used_ms = (time_t)sc_now_ms();
     pthread_mutex_unlock(&p->lock);
     return c;
 }
 
-void sp_dbpool_release(struct sp_dbpool *p, struct sp_store_conn *c)
+void sc_dbpool_release(struct sc_dbpool *p, struct sc_store_conn *c)
 {
     if (p == NULL || c == NULL)
         return;
@@ -106,9 +106,9 @@ void sp_dbpool_release(struct sp_dbpool *p, struct sp_store_conn *c)
     pthread_mutex_unlock(&p->lock);
 }
 
-int sp_dbpool_capacity(struct sp_dbpool *p) { return (p != NULL) ? p->size : 0; }
+int sc_dbpool_capacity(struct sc_dbpool *p) { return (p != NULL) ? p->size : 0; }
 
-int sp_dbpool_in_use(struct sp_dbpool *p)
+int sc_dbpool_in_use(struct sc_dbpool *p)
 {
     if (p == NULL)
         return 0;
@@ -118,7 +118,7 @@ int sp_dbpool_in_use(struct sp_dbpool *p)
     return n;
 }
 
-void sp_dbpool_destroy(struct sp_dbpool *p)
+void sc_dbpool_destroy(struct sc_dbpool *p)
 {
     if (p == NULL)
         return;
@@ -129,7 +129,7 @@ void sp_dbpool_destroy(struct sp_dbpool *p)
     pthread_mutex_unlock(&p->lock);
 
     for (int i = 0; i < p->size; i++)
-        sp_store_conn_close(&p->items[i]);
+        sc_store_conn_close(&p->items[i]);
 
     pthread_mutex_destroy(&p->lock);
     pthread_cond_destroy(&p->available);

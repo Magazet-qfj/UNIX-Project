@@ -4,44 +4,44 @@
  * 后端二选一：store_sqlite.c 用 SQLite3，store_mem.c 用内存降级。
  * sqlite3 句柄不是线程安全的，由连接池保证同一时刻只有一个线程用它。
  */
-#ifndef SPARROW_STORE_H
-#define SPARROW_STORE_H
+#ifndef SIMPLECHAT_STORE_H
+#define SIMPLECHAT_STORE_H
 
-#include "sparrow.h"
+#include "simplechat.h"
 
-#define SP_MSG_TEXT_MAX 1024
+#define SC_MSG_TEXT_MAX 1024
 
-struct sp_msg_row {
-    char   nick[SP_MAX_NICK];
-    char   text[SP_MSG_TEXT_MAX];
+struct sc_msg_row {
+    char   nick[SC_MAX_NICK];
+    char   text[SC_MSG_TEXT_MAX];
     time_t ts;
 };
 
-struct sp_store_conn {
+struct sc_store_conn {
     void  *impl;
     int    id;
     time_t last_used_ms;
 };
 
 /* ---------- 后端实现需要提供的 5 个函数 ---------- */
-int  sp_store_conn_open(struct sp_store_conn *c, const char *dsn);
-void sp_store_conn_close(struct sp_store_conn *c);
-int  sp_store_login(struct sp_store_conn *c, const char *nick, int *uid);
-int  sp_store_save_msg(struct sp_store_conn *c, int uid,
+int  sc_store_conn_open(struct sc_store_conn *c, const char *dsn);
+void sc_store_conn_close(struct sc_store_conn *c);
+int  sc_store_login(struct sc_store_conn *c, const char *nick, int *uid);
+int  sc_store_save_msg(struct sc_store_conn *c, int uid,
                        const char *nick, const char *text);
 /* 返回实际条数；rows 按时间正序排列 */
-int  sp_store_recent(struct sp_store_conn *c, int limit,
-                     struct sp_msg_row *rows, int maxrows);
+int  sc_store_recent(struct sc_store_conn *c, int limit,
+                     struct sc_msg_row *rows, int maxrows);
 
 /* ---------- 连接池 ---------- */
-struct sp_dbpool;
+struct sc_dbpool;
 
-struct sp_dbpool *sp_dbpool_create(const char *dsn, int size);
-void  sp_dbpool_destroy(struct sp_dbpool *p);
+struct sc_dbpool *sc_dbpool_create(const char *dsn, int size);
+void  sc_dbpool_destroy(struct sc_dbpool *p);
 /* 取一个连接，超时返回 NULL */
-struct sp_store_conn *sp_dbpool_acquire(struct sp_dbpool *p, int timeout_ms);
-void  sp_dbpool_release(struct sp_dbpool *p, struct sp_store_conn *c);
-int   sp_dbpool_capacity(struct sp_dbpool *p);
-int   sp_dbpool_in_use(struct sp_dbpool *p);
+struct sc_store_conn *sc_dbpool_acquire(struct sc_dbpool *p, int timeout_ms);
+void  sc_dbpool_release(struct sc_dbpool *p, struct sc_store_conn *c);
+int   sc_dbpool_capacity(struct sc_dbpool *p);
+int   sc_dbpool_in_use(struct sc_dbpool *p);
 
-#endif /* SPARROW_STORE_H */
+#endif /* SIMPLECHAT_STORE_H */

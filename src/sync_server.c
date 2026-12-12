@@ -2,7 +2,7 @@
  * sync_server.c - 同步阻塞版服务器，每连接一个线程
  *
  * accept/read/write 全是阻塞调用，用来和 epoll 版做对比。
- * 启动：sparrow-server -S -p 9528
+ * 启动：simplechat-server -S -p 9528
  */
 #include "server.h"
 
@@ -19,7 +19,7 @@ struct sclient {
     int  used;
     int  fd;
     int  online;
-    char nick[SP_MAX_NICK];
+    char nick[SC_MAX_NICK];
     pthread_mutex_t wlock;
 };
 
@@ -36,7 +36,7 @@ static void on_signal(int sig)
 
 static int sclient_printf(struct sclient *c, const char *fmt, ...)
 {
-    char line[SP_MAX_LINE];
+    char line[SC_MAX_LINE];
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(line, sizeof(line), fmt, ap);
@@ -45,7 +45,7 @@ static int sclient_printf(struct sclient *c, const char *fmt, ...)
         return -1;
 
     pthread_mutex_lock(&c->wlock);
-    ssize_t w = sp_write_full(c->fd, line, (size_t)n);
+    ssize_t w = sc_write_full(c->fd, line, (size_t)n);
     pthread_mutex_unlock(&c->wlock);
     return (w == n) ? 0 : -1;
 }
@@ -66,26 +66,26 @@ static void broadcast(struct sclient *from, const char *text)
 static void *client_thread(void *arg)
 {
     struct sclient *c = arg;
-    char line[SP_MAX_LINE];
+    char line[SC_MAX_LINE];
 
-    sclient_printf(c, "SYS Sparrow 同步版 %s，请用 LOGIN <nick> 登录\n",
-                   SP_VERSION);
+    sclient_printf(c, "SYS SimpleChat 同步版 %s，请用 LOGIN <nick> 登录\n",
+                   SC_VERSION);
 
     while (!g_stop) {
-        ssize_t n = sp_read_line(c->fd, line, sizeof(line));
+        ssize_t n = sc_read_line(c->fd, line, sizeof(line));
         if (n <= 0)
             break;
 
         if (strncmp(line, "LOGIN ", 6) == 0) {
-            char nick[SP_MAX_NICK];
-            sp_strlcpy(nick, line + 6, sizeof(nick));
-            sp_trim(nick);
-            if (!sp_valid_nick(nick)) {
+            char nick[SC_MAX_NICK];
+            sc_strlcpy(nick, line + 6, sizeof(nick));
+            sc_trim(nick);
+            if (!sc_valid_nick(nick)) {
                 sclient_printf(c, "ERR 401 昵称非法\n");
                 continue;
             }
             pthread_mutex_lock(&g_lock);
-            sp_strlcpy(c->nick, nick, sizeof(c->nick));
+            sc_strlcpy(c->nick, nick, sizeof(c->nick));
             c->online = 1;
             pthread_mutex_unlock(&g_lock);
             sclient_printf(c, "WELCOME %s\n", nick);
@@ -119,15 +119,15 @@ static void *client_thread(void *arg)
     return NULL;
 }
 
-int sp_sync_server_run(struct sp_config *cfg)
+int sc_sync_server_run(struct sc_config *cfg)
 {
     char err[256];
-    int lfd = sp_tcp_listen(cfg->bind_addr, cfg->port, 64, 0, err, sizeof(err));
+    int lfd = sc_tcp_listen(cfg->bind_addr, cfg->port, 64, 0, err, sizeof(err));
     if (lfd < 0) {
         log_error("同步版监听失败: %s", err);
         return -1;
     }
-    if (sp_set_nonblock(lfd) == 0) {
+    if (sc_set_nonblock(lfd) == 0) {
         /* 恢复阻塞，本模式就是要演示“同步” */
         int flags = fcntl(lfd, F_GETFL, 0);
         if (flags >= 0)
@@ -153,7 +153,7 @@ int sp_sync_server_run(struct sp_config *cfg)
             log_warn("accept: %s", strerror(errno));
             break;
         }
-        sp_set_nodelay(fd);
+        sc_set_nodelay(fd);
 
         pthread_mutex_lock(&g_lock);
         int slot = -1;
@@ -166,7 +166,7 @@ int sp_sync_server_run(struct sp_config *cfg)
         if (slot < 0) {
             pthread_mutex_unlock(&g_lock);
             const char *busy = "ERR 503 服务器已满\n";
-            (void)!sp_write_full(fd, busy, strlen(busy));
+            (void)!sc_write_full(fd, busy, strlen(busy));
             close(fd);
             continue;
         }

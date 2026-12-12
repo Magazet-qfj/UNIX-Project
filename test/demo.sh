@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# demo.sh - Sparrow 一键演示
+# demo.sh - SimpleChat 一键演示
 #
 # 用法：
 #   bash test/demo.sh
@@ -12,9 +12,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 
 PORT=${PORT:-9527}
-BIN=./sparrow-server
-CLI=./sparrow-client
-OUT=$(mktemp -d /tmp/sparrow-demo.XXXXXX)
+BIN=./simplechat-server
+CLI=./simplechat-client
+OUT=$(mktemp -d /tmp/simplechat-demo.XXXXXX)
 LOG="$OUT/server.log"
 
 if [ ! -x "$BIN" ] || [ ! -x "$CLI" ]; then
@@ -24,12 +24,12 @@ fi
 
 echo "== 0. 准备共享文件 =="
 # 演示用：从空历史开始，避免前几次运行的消息重复出现
-rm -f sparrow.db sparrow.db-wal sparrow.db-shm
+rm -f simplechat.db simplechat.db-wal simplechat.db-shm
 mkdir -p share
 if [ ! -f share/big.bin ]; then
     dd if=/dev/urandom of=share/big.bin bs=1024 count=1024 2>/dev/null
 fi
-printf 'hello from sparrow\n' > share/hello.txt
+printf 'hello from simplechat\n' > share/hello.txt
 ls -l share
 
 echo
@@ -39,38 +39,38 @@ SRV=$!
 sleep 1
 
 echo "--- 进程树：1 个 master + N 个 worker ---"
-ps -o pid,ppid,stat,cmd -C sparrow-server 2>/dev/null || \
-    ps -eo pid,ppid,stat,cmd | grep -E 'sparrow-server' | grep -v grep
+ps -o pid,ppid,stat,cmd -C simplechat-server 2>/dev/null || \
+    ps -eo pid,ppid,stat,cmd | grep -E 'simplechat-server' | grep -v grep
 
 echo
 echo "== 2. 两个客户端登录并互发消息 =="
 (
     sleep 1.5
-    printf '大家好，我是 kite\n'
+    printf '大家好，我是 UserA\n'
     sleep 2
     printf '/list\n'
     printf '/hist\n'
     sleep 1
     printf '/quit\n'
-) | "$CLI" -H 127.0.0.1 -p "$PORT" -n kite -P > "$OUT/kite.log" 2>&1 &
+) | "$CLI" -H 127.0.0.1 -p "$PORT" -n UserA -P > "$OUT/UserA.log" 2>&1 &
 sleep 0.3
 (
     sleep 2
-    printf '收到，我是 lark\n'
+    printf '收到，我是 UserB\n'
     sleep 1
     printf '/file hello.txt\n'
     sleep 1
     printf '文件收到啦\n'
     sleep 0.5
     printf '/quit\n'
-) | "$CLI" -H 127.0.0.1 -p "$PORT" -n lark -P -d "$OUT/dl" > "$OUT/lark.log" 2>&1 &
+) | "$CLI" -H 127.0.0.1 -p "$PORT" -n UserB -P -d "$OUT/dl" > "$OUT/UserB.log" 2>&1 &
 
 sleep 7
 
-echo "--- kite 看到的 ---"
-cat "$OUT/kite.log"
-echo "--- lark 看到的（含文件接收）---"
-cat "$OUT/lark.log"
+echo "--- UserA 看到的 ---"
+cat "$OUT/UserA.log"
+echo "--- UserB 看到的（含文件接收）---"
+cat "$OUT/UserB.log"
 
 echo
 echo "== 3. 下载结果（sendfile 零拷贝）=="
@@ -92,7 +92,7 @@ kill -TERM "$SRV" 2>/dev/null
 wait "$SRV" 2>/dev/null
 sleep 1
 echo "--- 进程应为空 ---"
-pgrep -l sparrow-server 2>/dev/null || echo "(干净)"
+pgrep -l simplechat-server 2>/dev/null || echo "(干净)"
 echo "--- IPC 队列（当前用户应已清空）---"
 ipcs -q
 OWN=$(ipcs -q | awk -v u="$(whoami)" '$3==u {n++} END{print n+0}')

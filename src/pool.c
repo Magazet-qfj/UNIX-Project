@@ -5,19 +5,19 @@
 
 #include <pthread.h>
 
-struct sp_task {
-    struct sp_task *next;
-    sp_task_fn      fn;
+struct sc_task {
+    struct sc_task *next;
+    sc_task_fn      fn;
     void           *arg;
 };
 
-struct sp_pool {
+struct sc_pool {
     pthread_mutex_t lock;
     pthread_cond_t  not_empty;
     pthread_cond_t  not_full;
 
-    struct sp_task *head;
-    struct sp_task *tail;
+    struct sc_task *head;
+    struct sc_task *tail;
     int             nqueued;
     int             max_queue;
     int             nthreads;
@@ -29,7 +29,7 @@ struct sp_pool {
 
 static void *pool_worker(void *arg)
 {
-    struct sp_pool *p = arg;
+    struct sc_pool *p = arg;
     pthread_mutex_lock(&p->lock);
 
     for (;;) {
@@ -39,7 +39,7 @@ static void *pool_worker(void *arg)
         if (p->head == NULL && p->stop)
             break;
 
-        struct sp_task *t = p->head;
+        struct sc_task *t = p->head;
         p->head = t->next;
         if (p->head == NULL)
             p->tail = NULL;
@@ -58,14 +58,14 @@ static void *pool_worker(void *arg)
     return NULL;
 }
 
-struct sp_pool *sp_pool_create(int nthreads, int max_queue)
+struct sc_pool *sc_pool_create(int nthreads, int max_queue)
 {
     if (nthreads <= 0)
         nthreads = 1;
     if (max_queue <= 0)
         max_queue = 1024;
 
-    struct sp_pool *p = calloc(1, sizeof(*p));
+    struct sc_pool *p = calloc(1, sizeof(*p));
     if (p == NULL)
         return NULL;
 
@@ -84,19 +84,19 @@ struct sp_pool *sp_pool_create(int nthreads, int max_queue)
     for (int i = 0; i < nthreads; i++) {
         if (pthread_create(&p->tids[i], NULL, pool_worker, p) != 0) {
             p->nthreads = i;
-            sp_pool_destroy(p);
+            sc_pool_destroy(p);
             return NULL;
         }
     }
     return p;
 }
 
-int sp_pool_submit(struct sp_pool *p, sp_task_fn fn, void *arg)
+int sc_pool_submit(struct sc_pool *p, sc_task_fn fn, void *arg)
 {
     if (p == NULL || fn == NULL)
         return -1;
 
-    struct sp_task *t = malloc(sizeof(*t));
+    struct sc_task *t = malloc(sizeof(*t));
     if (t == NULL)
         return -1;
     t->fn  = fn;
@@ -124,7 +124,7 @@ int sp_pool_submit(struct sp_pool *p, sp_task_fn fn, void *arg)
     return 0;
 }
 
-int sp_pool_pending(struct sp_pool *p)
+int sc_pool_pending(struct sc_pool *p)
 {
     if (p == NULL)
         return 0;
@@ -134,9 +134,9 @@ int sp_pool_pending(struct sp_pool *p)
     return n;
 }
 
-int sp_pool_threads(struct sp_pool *p) { return (p != NULL) ? p->nthreads : 0; }
+int sc_pool_threads(struct sc_pool *p) { return (p != NULL) ? p->nthreads : 0; }
 
-void sp_pool_destroy(struct sp_pool *p)
+void sc_pool_destroy(struct sc_pool *p)
 {
     if (p == NULL)
         return;
@@ -150,9 +150,9 @@ void sp_pool_destroy(struct sp_pool *p)
     for (int i = 0; i < p->nthreads; i++)
         pthread_join(p->tids[i], NULL);
 
-    struct sp_task *t = p->head;
+    struct sc_task *t = p->head;
     while (t != NULL) {
-        struct sp_task *next = t->next;
+        struct sc_task *next = t->next;
         free(t);
         t = next;
     }

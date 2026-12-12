@@ -10,15 +10,15 @@
 
 static void usage(const char *prog)
 {
-    printf("Sparrow %s  -  多进程/多线程局域网聊天与文件传输\n\n", SP_VERSION);
+    printf("SimpleChat %s  -  多进程/多线程局域网聊天与文件传输\n\n", SC_VERSION);
     printf("用法: %s [选项]\n\n", prog);
-    printf("  -p, --port N        监听端口（默认 %d）\n", SP_DEFAULT_PORT);
+    printf("  -p, --port N        监听端口（默认 %d）\n", SC_DEFAULT_PORT);
     printf("  -b, --bind ADDR     绑定地址（默认 0.0.0.0）\n");
     printf("  -s, --share DIR     共享文件目录（默认 ./share）\n");
-    printf("  -f, --db FILE       SQLite 数据库文件（默认 ./sparrow.db）\n");
+    printf("  -f, --db FILE       SQLite 数据库文件（默认 ./simplechat.db）\n");
     printf("  -l, --log FILE      日志文件（默认输出到终端）\n");
     printf("  -n, --min N         进程池下限（默认 2）\n");
-    printf("  -m, --max N         进程池上限（默认 8，最多 %d）\n", SP_MAX_WORKERS);
+    printf("  -m, --max N         进程池上限（默认 8，最多 %d）\n", SC_MAX_WORKERS);
     printf("  -t, --threads N     每个 worker 的线程池大小（默认 4）\n");
     printf("  -H, --high N        平均每 worker 超过 N 个连接就扩容（默认 40）\n");
     printf("  -L, --low N         平均每 worker 低于 N 个连接就缩容（默认 8）\n");
@@ -33,8 +33,8 @@ static void usage(const char *prog)
 
 int main(int argc, char **argv)
 {
-    struct sp_config cfg;
-    sp_config_defaults(&cfg);
+    struct sc_config cfg;
+    sc_config_defaults(&cfg);
 
     int sync_mode = 0;
     int opt;
@@ -63,54 +63,54 @@ int main(int argc, char **argv)
                               longopts, NULL)) != -1) {
         switch (opt) {
         case 'p':
-            if (sp_parse_int(optarg, &cfg.port) < 0 || cfg.port <= 0 ||
+            if (sc_parse_int(optarg, &cfg.port) < 0 || cfg.port <= 0 ||
                 cfg.port > 65535) {
                 fprintf(stderr, "端口非法: %s\n", optarg);
                 return 1;
             }
             break;
         case 'b':
-            sp_strlcpy(cfg.bind_addr, optarg, sizeof(cfg.bind_addr));
+            sc_strlcpy(cfg.bind_addr, optarg, sizeof(cfg.bind_addr));
             break;
         case 's':
-            sp_strlcpy(cfg.share_dir, optarg, sizeof(cfg.share_dir));
+            sc_strlcpy(cfg.share_dir, optarg, sizeof(cfg.share_dir));
             break;
         case 'f':
-            sp_strlcpy(cfg.db_path, optarg, sizeof(cfg.db_path));
+            sc_strlcpy(cfg.db_path, optarg, sizeof(cfg.db_path));
             break;
         case 'l':
-            sp_strlcpy(cfg.log_path, optarg, sizeof(cfg.log_path));
+            sc_strlcpy(cfg.log_path, optarg, sizeof(cfg.log_path));
             break;
         case 'n':
-            if (sp_parse_int(optarg, &cfg.min_workers) < 0)
+            if (sc_parse_int(optarg, &cfg.min_workers) < 0)
                 return 1;
             break;
         case 'm':
-            if (sp_parse_int(optarg, &cfg.max_workers) < 0)
+            if (sc_parse_int(optarg, &cfg.max_workers) < 0)
                 return 1;
             break;
         case 't':
-            if (sp_parse_int(optarg, &cfg.threads_per_worker) < 0)
+            if (sc_parse_int(optarg, &cfg.threads_per_worker) < 0)
                 return 1;
             break;
         case 'c':
-            if (sp_parse_int(optarg, &cfg.db_pool_size) < 0)
+            if (sc_parse_int(optarg, &cfg.db_pool_size) < 0)
                 return 1;
             break;
         case 'H':
-            if (sp_parse_int(optarg, &cfg.scale_high) < 0)
+            if (sc_parse_int(optarg, &cfg.scale_high) < 0)
                 return 1;
             break;
         case 'L':
-            if (sp_parse_int(optarg, &cfg.scale_low) < 0)
+            if (sc_parse_int(optarg, &cfg.scale_low) < 0)
                 return 1;
             break;
         case 'D':
-            if (sp_parse_int(optarg, &cfg.delay_ms) < 0)
+            if (sc_parse_int(optarg, &cfg.delay_ms) < 0)
                 return 1;
             break;
         case 'i':
-            if (sp_parse_int(optarg, &cfg.idle_timeout) < 0)
+            if (sc_parse_int(optarg, &cfg.idle_timeout) < 0)
                 return 1;
             break;
         case 'd':
@@ -146,12 +146,12 @@ int main(int argc, char **argv)
 
     if (sync_mode) {
         if (cfg.log_path[0] != '\0')
-            sp_log_init(cfg.log_path,
-                        cfg.verbose ? SP_LOG_DEBUG : SP_LOG_INFO, 1);
+            sc_log_init(cfg.log_path,
+                        cfg.verbose ? SC_LOG_DEBUG : SC_LOG_INFO, 1);
         else
-            sp_log_init(NULL, cfg.verbose ? SP_LOG_DEBUG : SP_LOG_INFO, 1);
-        return (sp_sync_server_run(&cfg) == 0) ? 0 : 1;
+            sc_log_init(NULL, cfg.verbose ? SC_LOG_DEBUG : SC_LOG_INFO, 1);
+        return (sc_sync_server_run(&cfg) == 0) ? 0 : 1;
     }
 
-    return (sp_master_run(&cfg) == 0) ? 0 : 1;
+    return (sc_master_run(&cfg) == 0) ? 0 : 1;
 }

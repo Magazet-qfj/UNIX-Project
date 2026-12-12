@@ -31,7 +31,7 @@ static int sql_exec_retry(sqlite3 *db, const char *sql, int tries)
     return -1;
 }
 
-int sp_store_conn_open(struct sp_store_conn *c, const char *dsn)
+int sc_store_conn_open(struct sc_store_conn *c, const char *dsn)
 {
     struct sqlite_impl *im = calloc(1, sizeof(*im));
     if (im == NULL)
@@ -78,7 +78,7 @@ int sp_store_conn_open(struct sp_store_conn *c, const char *dsn)
     return 0;
 }
 
-void sp_store_conn_close(struct sp_store_conn *c)
+void sc_store_conn_close(struct sc_store_conn *c)
 {
     if (c == NULL || c->impl == NULL)
         return;
@@ -88,7 +88,7 @@ void sp_store_conn_close(struct sp_store_conn *c)
     c->impl = NULL;
 }
 
-int sp_store_login(struct sp_store_conn *c, const char *nick, int *uid)
+int sc_store_login(struct sc_store_conn *c, const char *nick, int *uid)
 {
     struct sqlite_impl *im = c->impl;
     sqlite3_stmt *st = NULL;
@@ -116,7 +116,7 @@ int sp_store_login(struct sp_store_conn *c, const char *nick, int *uid)
     return (rc == SQLITE_ROW) ? 0 : -1;
 }
 
-int sp_store_save_msg(struct sp_store_conn *c, int uid,
+int sc_store_save_msg(struct sc_store_conn *c, int uid,
                       const char *nick, const char *text)
 {
     struct sqlite_impl *im = c->impl;
@@ -137,8 +137,8 @@ int sp_store_save_msg(struct sp_store_conn *c, int uid,
     return (rc == SQLITE_DONE) ? 0 : -1;
 }
 
-int sp_store_recent(struct sp_store_conn *c, int limit,
-                    struct sp_msg_row *rows, int maxrows)
+int sc_store_recent(struct sc_store_conn *c, int limit,
+                    struct sc_msg_row *rows, int maxrows)
 {
     struct sqlite_impl *im = c->impl;
     sqlite3_stmt *st = NULL;
@@ -159,9 +159,9 @@ int sp_store_recent(struct sp_store_conn *c, int limit,
     while (sqlite3_step(st) == SQLITE_ROW && n < maxrows) {
         const unsigned char *nick = sqlite3_column_text(st, 0);
         const unsigned char *text = sqlite3_column_text(st, 1);
-        sp_strlcpy(rows[n].nick, nick ? (const char *)nick : "?",
+        sc_strlcpy(rows[n].nick, nick ? (const char *)nick : "?",
                    sizeof(rows[n].nick));
-        sp_strlcpy(rows[n].text, text ? (const char *)text : "",
+        sc_strlcpy(rows[n].text, text ? (const char *)text : "",
                    sizeof(rows[n].text));
         rows[n].ts = (time_t)sqlite3_column_int64(st, 2);
         n++;
@@ -170,7 +170,7 @@ int sp_store_recent(struct sp_store_conn *c, int limit,
 
     /* 查询是倒序，翻回正序，让界面先看到旧消息 */
     for (int i = 0; i < n / 2; i++) {
-        struct sp_msg_row tmp = rows[i];
+        struct sc_msg_row tmp = rows[i];
         rows[i] = rows[n - 1 - i];
         rows[n - 1 - i] = tmp;
     }

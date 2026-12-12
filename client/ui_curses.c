@@ -53,14 +53,14 @@ static void layout_windows(void)
     nodelay(stdscr, TRUE);
 }
 
-static void draw_status(struct sp_client *cl)
+static void draw_status(struct sc_client *cl)
 {
     char ts[16];
-    sp_fmt_time(time(NULL), ts, sizeof(ts));
+    sc_fmt_time(time(NULL), ts, sizeof(ts));
 
     werase(g_status);
     wattron(g_status, A_REVERSE);
-    mvwprintw(g_status, 0, 0, " Sparrow %s ", SP_VERSION);
+    mvwprintw(g_status, 0, 0, " SimpleChat %s ", SC_VERSION);
     mvwprintw(g_status, 0, 16, "| %s | 在线 %d 人 | RTT %lldms | %s ",
               cl->nick[0] ? cl->nick : "?", cl->nusers,
               (long long)cl->rtt_ms, ts);
@@ -68,7 +68,7 @@ static void draw_status(struct sp_client *cl)
     wrefresh(g_status);
 }
 
-static void draw_log(struct sp_client *cl)
+static void draw_log(struct sc_client *cl)
 {
     int rows = getmaxy(g_log);
     int cols = getmaxx(g_log);
@@ -90,7 +90,7 @@ static void draw_log(struct sp_client *cl)
     wrefresh(g_log);
 }
 
-static void draw_input(struct sp_client *cl)
+static void draw_input(struct sc_client *cl)
 {
     int cols = getmaxx(g_input);
     werase(g_input);
@@ -114,14 +114,14 @@ static void draw_input(struct sp_client *cl)
     (void)cl;
 }
 
-static void submit(struct sp_client *cl)
+static void submit(struct sc_client *cl)
 {
     g_buf[g_len] = '\0';
     if (g_len == 0)
         return;
 
     char line[512];
-    sp_strlcpy(line, g_buf, sizeof(line));
+    sc_strlcpy(line, g_buf, sizeof(line));
     g_len = 0;
     g_buf[0] = '\0';
     g_scroll = 0;
@@ -134,7 +134,7 @@ static void submit(struct sp_client *cl)
     } else if (strcmp(line, "/hist") == 0) {
         cl_sendf(cl, "HIST\n");
     } else if (strncmp(line, "/file ", 6) == 0) {
-        cl_sendf(cl, "FILE %s\n", sp_trim(line + 6));
+        cl_sendf(cl, "FILE %s\n", sc_trim(line + 6));
     } else if (strcmp(line, "/help") == 0) {
         cl_addline(cl, " * 命令: /list  /hist  /file <文件名>  /quit");
     } else if (line[0] == '/') {
@@ -144,7 +144,7 @@ static void submit(struct sp_client *cl)
     }
 }
 
-int ui_run_curses(struct sp_client *cl)
+int ui_run_curses(struct sc_client *cl)
 {
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
@@ -168,7 +168,7 @@ int ui_run_curses(struct sp_client *cl)
     while (running && !cl->quit && !g_stop) {
         int added = cl_pump(cl, 50);
 
-        int64_t now = sp_now_ms();
+        int64_t now = sc_now_ms();
         if (now - last_status > 500 || added > 0 ||
             drawn_seq != cl->seq) {
             draw_status(cl);

@@ -1,7 +1,7 @@
 # 构建产物
 *.o
-sparrow-server
-sparrow-client
+simplechat-server
+simplechat-client
 
 # 运行时数据
 *.db

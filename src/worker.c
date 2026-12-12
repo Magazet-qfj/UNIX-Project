@@ -30,12 +30,12 @@
 #define CONN_CLOSING  2
 
 #define OUT_SOFT_LIMIT (1024 * 1024)   /* 慢客户端积压上限 */
-#define IN_SOFT_LIMIT  (SP_MAX_LINE * 8)
+#define IN_SOFT_LIMIT  (SC_MAX_LINE * 8)
 
-struct sp_loop;
+struct sc_loop;
 
 struct conn {
-    struct sp_loop *lp;
+    struct sc_loop *lp;
     int       fd;
     int       slot;
     uint32_t  gen;
@@ -45,12 +45,12 @@ struct conn {
     int       want_close;
     int       watching_out;
 
-    char      nick[SP_MAX_NICK];
+    char      nick[SC_MAX_NICK];
     char      peer[64];
     time_t    last_active;
 
-    struct sp_buf in;
-    struct sp_buf out;
+    struct sc_buf in;
+    struct sc_buf out;
 
     int       file_fd;
     int       file_active;
@@ -65,19 +65,19 @@ struct completion {
     struct completion *next;
     int          slot;
     uint32_t     gen;
-    struct sp_buf data;
+    struct sc_buf data;
 };
 
-struct sp_loop {
-    struct sp_config   cfg;
-    struct sp_shared  *shm;
+struct sc_loop {
+    struct sc_config   cfg;
+    struct sc_shared  *shm;
     int                idx;
     int                listen_fd;
     int                epfd;
     int                efd;          /* eventfd：线程池唤醒事件循环 */
     int                sfd;          /* signalfd：优雅退出 */
-    struct sp_pool    *pool;
-    struct sp_dbpool  *db;
+    struct sc_pool    *pool;
+    struct sc_dbpool  *db;
     struct conn      **conns;        /* 按共享表 slot 索引 */
     uint32_t           next_gen;
     int                stopping;
@@ -119,7 +119,7 @@ static int conn_send(struct conn *c, const char *data, size_t len)
         return -1;
     if (c->out.len + len > OUT_SOFT_LIMIT)
         return -1;
-    if (sp_buf_append(&c->out, data, len) < 0)
+    if (sc_buf_append(&c->out, data, len) < 0)
         return -1;
     enable_out(c);
     return 0;
@@ -127,7 +127,7 @@ static int conn_send(struct conn *c, const char *data, size_t len)
 
 static int conn_printf(struct conn *c, const char *fmt, ...)
 {
-    char line[SP_MAX_LINE];
+    char line[SC_MAX_LINE];
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(line, sizeof(line), fmt, ap);
@@ -172,8 +172,8 @@ static int conn_sendfile(struct conn *c)
 {
     while (c->file_active && c->fd >= 0 && c->out.len == 0) {
         size_t want = c->file_remain;
-        if (want > SP_FILE_CHUNK)
-            want = SP_FILE_CHUNK;
+        if (want > SC_FILE_CHUNK)
+            want = SC_FILE_CHUNK;
 
         ssize_t n = sendfile(c->fd, c->file_fd, &c->file_off, want);
         if (n > 0) {
@@ -201,7 +201,7 @@ static void conn_destroy(struct conn *c)
     if (c == NULL || c->state == CONN_FREE)
         return;
 
-    struct sp_loop *lp = c->lp;
+    struct sc_loop *lp = c->lp;
     if (c->fd >= 0) {
         epoll_ctl(lp->epfd, EPOLL_CTL_DEL, c->fd, NULL);
         close(c->fd);
@@ -212,14 +212,14 @@ static void conn_destroy(struct conn *c)
         c->file_fd = -1;
     }
     c->file_active = 0;
-    sp_slot_free(lp->shm, c->slot);
+    sc_slot_free(lp->shm, c->slot);
 
-    if (c->slot >= 0 && c->slot < SP_MAX_CLIENTS && lp->conns[c->slot] == c)
+    if (c->slot >= 0 && c->slot < SC_MAX_CLIENTS && lp->conns[c->slot] == c)
         lp->conns[c->slot] = NULL;
 
     c->state = CONN_FREE;
-    sp_buf_free(&c->in);
-    sp_buf_free(&c->out);
+    sc_buf_free(&c->in);
+    sc_buf_free(&c->out);
     free(c);
 }
 
@@ -231,28 +231,28 @@ enum {
 };
 
 struct db_task {
-    struct sp_loop *lp;
+    struct sc_loop *lp;
     int      kind;
     int      slot;
     uint32_t gen;
     int      uid;
-    char     nick[SP_MAX_NICK];
-    char     text[SP_MAX_MSG];
+    char     nick[SC_MAX_NICK];
+    char     text[SC_MAX_MSG];
     int      with_end;   /* 历史查询是否补 HISTEND */
 };
 
-static void loop_post(struct sp_loop *lp, int slot, uint32_t gen,
-                      struct sp_buf *data)
+static void loop_post(struct sc_loop *lp, int slot, uint32_t gen,
+                      struct sc_buf *data)
 {
     struct completion *cp = calloc(1, sizeof(*cp));
     if (cp == NULL) {
-        sp_buf_free(data);
+        sc_buf_free(data);
         return;
     }
     cp->slot = slot;
     cp->gen  = gen;
     cp->data = *data;
-    sp_buf_init(data);
+    sc_buf_init(data);
 
     pthread_mutex_lock(&lp->done_lock);
     if (lp->done_tail == NULL)
@@ -269,12 +269,12 @@ static void loop_post(struct sp_loop *lp, int slot, uint32_t gen,
 static void db_task_run(void *arg)
 {
     struct db_task *t = arg;
-    struct sp_loop *lp = t->lp;
+    struct sc_loop *lp = t->lp;
 
     if (t->kind == TASK_SAVE_MSG && lp->cfg.delay_ms > 0)
         usleep((useconds_t)lp->cfg.delay_ms * 1000);   /* 模拟慢操作 */
 
-    struct sp_store_conn *c = sp_dbpool_acquire(lp->db, 3000);
+    struct sc_store_conn *c = sc_dbpool_acquire(lp->db, 3000);
     if (c == NULL) {
         log_warn("线程池任务：3 秒内没拿到数据库连接");
         free(t);
@@ -282,21 +282,21 @@ static void db_task_run(void *arg)
     }
 
     if (t->kind == TASK_SAVE_MSG) {
-        if (sp_store_save_msg(c, t->uid, t->nick, t->text) < 0)
+        if (sc_store_save_msg(c, t->uid, t->nick, t->text) < 0)
             log_warn("消息落库失败");
     } else if (t->kind == TASK_HISTORY) {
-        struct sp_msg_row rows[SP_HIST_LIMIT];
-        int n = sp_store_recent(c, SP_HIST_LIMIT, rows, SP_HIST_LIMIT);
-        struct sp_buf b;
-        sp_buf_init(&b);
+        struct sc_msg_row rows[SC_HIST_LIMIT];
+        int n = sc_store_recent(c, SC_HIST_LIMIT, rows, SC_HIST_LIMIT);
+        struct sc_buf b;
+        sc_buf_init(&b);
         for (int i = 0; i < n; i++)
-            sp_buf_appendf(&b, "HIST %ld %s %s\n",
+            sc_buf_appendf(&b, "HIST %ld %s %s\n",
                            (long)rows[i].ts, rows[i].nick, rows[i].text);
         if (t->with_end)
-            sp_buf_appendf(&b, "HISTEND\n");
+            sc_buf_appendf(&b, "HISTEND\n");
         loop_post(lp, t->slot, t->gen, &b);
     }
-    sp_dbpool_release(lp->db, c);
+    sc_dbpool_release(lp->db, c);
     free(t);
 }
 
@@ -311,8 +311,8 @@ static void submit_history(struct conn *c, int with_end)
     t->gen  = c->gen;
     t->uid  = c->uid;
     t->with_end = with_end;
-    sp_strlcpy(t->nick, c->nick, sizeof(t->nick));
-    if (sp_pool_submit(c->lp->pool, db_task_run, t) < 0)
+    sc_strlcpy(t->nick, c->nick, sizeof(t->nick));
+    if (sc_pool_submit(c->lp->pool, db_task_run, t) < 0)
         free(t);
 }
 
@@ -326,18 +326,18 @@ static void submit_save(struct conn *c, const char *text)
     t->slot = c->slot;
     t->gen  = c->gen;
     t->uid  = c->uid;
-    sp_strlcpy(t->nick, c->nick, sizeof(t->nick));
-    sp_strlcpy(t->text, text, sizeof(t->text));
-    if (sp_pool_submit(c->lp->pool, db_task_run, t) < 0)
+    sc_strlcpy(t->nick, c->nick, sizeof(t->nick));
+    sc_strlcpy(t->text, text, sizeof(t->text));
+    if (sc_pool_submit(c->lp->pool, db_task_run, t) < 0)
         free(t);
 }
 
 /* ================= 广播 ================= */
 
-static void broadcast_local(struct sp_loop *lp, struct conn *from,
+static void broadcast_local(struct sc_loop *lp, struct conn *from,
                             uint64_t seq, const char *nick, const char *text)
 {
-    for (int i = 0; i < SP_MAX_CLIENTS; i++) {
+    for (int i = 0; i < SC_MAX_CLIENTS; i++) {
         struct conn *c = lp->conns[i];
         if (c == NULL || c == from || !c->logged_in)
             continue;
@@ -347,68 +347,68 @@ static void broadcast_local(struct sp_loop *lp, struct conn *from,
     }
 }
 
-static void broadcast_msg(struct sp_loop *lp, struct conn *from, const char *text)
+static void broadcast_msg(struct sc_loop *lp, struct conn *from, const char *text)
 {
-    struct sp_shared *shm = lp->shm;
+    struct sc_shared *shm = lp->shm;
     uint64_t seq;
 
     /* 先取一个全局递增序号，保证所有客户端看到同样的顺序 */
-    sp_shared_lock(shm);
+    sc_shared_lock(shm);
     seq = ++shm->msg_seq;
     shm->total_msgs++;
-    if (from->slot >= 0 && from->slot < SP_MAX_CLIENTS)
+    if (from->slot >= 0 && from->slot < SC_MAX_CLIENTS)
         shm->clients[from->slot].msgs_sent++;
-    sp_shared_unlock(shm);
+    sc_shared_unlock(shm);
 
     broadcast_local(lp, from, seq, from->nick, text);
 
     /* 其它 worker：投递到它们各自的消息队列 */
-    struct sp_bcast m;
+    struct sc_bcast m;
     memset(&m, 0, sizeof(m));
     m.mtype = 1;
     m.seq = seq;
     m.origin_slot = from->slot;
-    sp_strlcpy(m.nick, from->nick, sizeof(m.nick));
-    sp_strlcpy(m.text, text, sizeof(m.text));
+    sc_strlcpy(m.nick, from->nick, sizeof(m.nick));
+    sc_strlcpy(m.text, text, sizeof(m.text));
 
-    int qids[SP_MAX_WORKERS];
-    pid_t pids[SP_MAX_WORKERS];
-    sp_shared_lock(shm);
-    for (int i = 0; i < SP_MAX_WORKERS; i++) {
+    int qids[SC_MAX_WORKERS];
+    pid_t pids[SC_MAX_WORKERS];
+    sc_shared_lock(shm);
+    for (int i = 0; i < SC_MAX_WORKERS; i++) {
         qids[i] = shm->worker_mq[i];
         pids[i] = shm->worker_pid[i];
     }
-    sp_shared_unlock(shm);
+    sc_shared_unlock(shm);
 
-    for (int i = 0; i < SP_MAX_WORKERS; i++) {
+    for (int i = 0; i < SC_MAX_WORKERS; i++) {
         if (i == lp->idx || pids[i] <= 0 || qids[i] < 0)
             continue;
 
         int ok = 0;
         for (int tries = 0; tries < 3 && !ok; tries++) {
-            if (sp_mq_send(qids[i], &m) == 0)
+            if (sc_mq_send(qids[i], &m) == 0)
                 ok = 1;
             else
                 usleep(1000);
         }
         if (!ok) {
-            sp_shared_lock(shm);
+            sc_shared_lock(shm);
             shm->dropped_broadcast++;
-            sp_shared_unlock(shm);
+            sc_shared_unlock(shm);
         }
     }
 }
 
-static void drain_mq(struct sp_loop *lp)
+static void drain_mq(struct sc_loop *lp)
 {
-    struct sp_bcast m;
+    struct sc_bcast m;
     int qid;
-    sp_shared_lock(lp->shm);
+    sc_shared_lock(lp->shm);
     qid = lp->shm->worker_mq[lp->idx];
-    sp_shared_unlock(lp->shm);
+    sc_shared_unlock(lp->shm);
 
-    while (sp_mq_recv(qid, &m) == 1) {
-        for (int i = 0; i < SP_MAX_CLIENTS; i++) {
+    while (sc_mq_recv(qid, &m) == 1) {
+        for (int i = 0; i < SC_MAX_CLIENTS; i++) {
             struct conn *c = lp->conns[i];
             if (c == NULL || !c->logged_in)
                 continue;
@@ -425,37 +425,37 @@ static void drain_mq(struct sp_loop *lp)
 
 static void do_login(struct conn *c, const char *arg)
 {
-    char nick[SP_MAX_NICK];
-    sp_strlcpy(nick, arg, sizeof(nick));
-    sp_trim(nick);
+    char nick[SC_MAX_NICK];
+    sc_strlcpy(nick, arg, sizeof(nick));
+    sc_trim(nick);
 
     if (c->logged_in) {
         conn_printf(c, "ERR 400 已经登录过了\n");
         return;
     }
-    if (!sp_valid_nick(nick)) {
+    if (!sc_valid_nick(nick)) {
         conn_printf(c, "ERR 401 昵称非法（1~31 个可见字符，不能带空格）\n");
         return;
     }
-    struct sp_store_conn *sc = sp_dbpool_acquire(c->lp->db, 2000);
+    struct sc_store_conn *sc = sc_dbpool_acquire(c->lp->db, 2000);
     if (sc == NULL) {
         conn_printf(c, "ERR 503 数据库繁忙，请稍后再试\n");
         return;
     }
     int uid = 0;
-    int rc = sp_store_login(sc, nick, &uid);
-    sp_dbpool_release(c->lp->db, sc);
+    int rc = sc_store_login(sc, nick, &uid);
+    sc_dbpool_release(c->lp->db, sc);
     if (rc < 0) {
         conn_printf(c, "ERR 500 登录失败\n");
         return;
     }
 
     /* 查重与占位在同一把共享锁里完成，避免两个 worker 同时放行同名用户 */
-    if (sp_slot_claim(c->lp->shm, c->slot, nick, uid) < 0) {
+    if (sc_slot_claim(c->lp->shm, c->slot, nick, uid) < 0) {
         conn_printf(c, "ERR 409 昵称 %s 已在线\n", nick);
         return;
     }
-    sp_strlcpy(c->nick, nick, sizeof(c->nick));
+    sc_strlcpy(c->nick, nick, sizeof(c->nick));
     c->uid   = uid;
     c->logged_in = 1;
     c->state = CONN_ACTIVE;
@@ -468,25 +468,25 @@ static void do_login(struct conn *c, const char *arg)
 
 static void do_list(struct conn *c)
 {
-    char nicks[64][SP_MAX_NICK];
+    char nicks[64][SC_MAX_NICK];
     int count = 0;
-    int n = sp_slot_nicks(c->lp->shm, &count, nicks, 64);
+    int n = sc_slot_nicks(c->lp->shm, &count, nicks, 64);
 
-    struct sp_buf b;
-    sp_buf_init(&b);
-    sp_buf_appendf(&b, "USR %d", count);
+    struct sc_buf b;
+    sc_buf_init(&b);
+    sc_buf_appendf(&b, "USR %d", count);
     for (int i = 0; i < n; i++)
-        sp_buf_appendf(&b, " %s", nicks[i]);
-    sp_buf_append(&b, "\n", 1);
+        sc_buf_appendf(&b, " %s", nicks[i]);
+    sc_buf_append(&b, "\n", 1);
     conn_send(c, b.data ? b.data : "\n", b.len);
-    sp_buf_free(&b);
+    sc_buf_free(&b);
 }
 
 static void do_file(struct conn *c, const char *arg)
 {
     char name[128];
-    sp_strlcpy(name, arg, sizeof(name));
-    sp_trim(name);
+    sc_strlcpy(name, arg, sizeof(name));
+    sc_trim(name);
 
     if (name[0] == '\0' || strchr(name, '/') != NULL ||
         strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
@@ -494,7 +494,7 @@ static void do_file(struct conn *c, const char *arg)
         return;
     }
 
-    char path[SP_MAX_PATH * 2];
+    char path[SC_MAX_PATH * 2];
     snprintf(path, sizeof(path), "%s/%s", c->lp->cfg.share_dir, name);
 
     int fd = open(path, O_RDONLY | O_CLOEXEC);
@@ -544,8 +544,8 @@ static void handle_line(struct conn *c, char *line)
             return;
         }
         char *text = line + 4;
-        if (strlen(text) >= SP_MAX_MSG) {
-            conn_printf(c, "ERR 413 消息太长（上限 %d 字节）\n", SP_MAX_MSG - 1);
+        if (strlen(text) >= SC_MAX_MSG) {
+            conn_printf(c, "ERR 413 消息太长（上限 %d 字节）\n", SC_MAX_MSG - 1);
             return;
         }
         broadcast_msg(c->lp, c, text);
@@ -590,13 +590,13 @@ static void conn_read(struct conn *c)
                 c->want_close = 1;
                 return;
             }
-            if (sp_buf_append(&c->in, buf, (size_t)n) < 0) {
+            if (sc_buf_append(&c->in, buf, (size_t)n) < 0) {
                 c->want_close = 1;
                 return;
             }
             c->bytes_in += (uint64_t)n;
             c->last_active = time(NULL);
-            sp_slot_touch(c->lp->shm, c->slot);
+            sc_slot_touch(c->lp->shm, c->slot);
             continue;
         }
         if (n == 0) {
@@ -611,15 +611,15 @@ static void conn_read(struct conn *c)
         return;
     }
 
-    char line[SP_MAX_LINE];
-    while (sp_buf_pop_line(&c->in, line, sizeof(line))) {
+    char line[SC_MAX_LINE];
+    while (sc_buf_pop_line(&c->in, line, sizeof(line))) {
         handle_line(c, line);
         if (c->state == CONN_FREE || c->want_close)
             break;
     }
 
     /* 一行还没收全却已经超长：协议异常 */
-    if (c->in.len > SP_MAX_LINE) {
+    if (c->in.len > SC_MAX_LINE) {
         log_warn("slot=%d 单行超长，断开", c->slot);
         c->want_close = 1;
     }
@@ -666,7 +666,7 @@ static void conn_event(struct conn *c, uint32_t events)
 
 /* ================= 完成队列 ================= */
 
-static void drain_done(struct sp_loop *lp)
+static void drain_done(struct sc_loop *lp)
 {
     pthread_mutex_lock(&lp->done_lock);
     struct completion *list = lp->done_head;
@@ -678,21 +678,21 @@ static void drain_done(struct sp_loop *lp)
         struct completion *cp = list;
         list = list->next;
 
-        if (cp->slot >= 0 && cp->slot < SP_MAX_CLIENTS) {
+        if (cp->slot >= 0 && cp->slot < SC_MAX_CLIENTS) {
             struct conn *c = lp->conns[cp->slot];
             if (c != NULL && c->gen == cp->gen && c->state == CONN_ACTIVE) {
                 if (conn_send(c, cp->data.data, cp->data.len) < 0)
                     c->want_close = 1;
             }
         }
-        sp_buf_free(&cp->data);
+        sc_buf_free(&cp->data);
         free(cp);
     }
 }
 
 /* ================= 接受连接 ================= */
 
-static void accept_all(struct sp_loop *lp)
+static void accept_all(struct sc_loop *lp)
 {
     for (;;) {
         struct sockaddr_storage ss;
@@ -711,22 +711,22 @@ static void accept_all(struct sp_loop *lp)
             log_warn("accept4: %s", strerror(errno));
             break;
         }
-        sp_set_nodelay(fd);
+        sc_set_nodelay(fd);
 
-        int slot = sp_slot_alloc(lp->shm, getpid(), lp->idx, fd);
+        int slot = sc_slot_alloc(lp->shm, getpid(), lp->idx, fd);
         if (slot < 0) {
             const char *busy = "ERR 503 服务器已满\n";
             (void)!write(fd, busy, strlen(busy));
             close(fd);
-            sp_shared_lock(lp->shm);
+            sc_shared_lock(lp->shm);
             lp->shm->rejected_clients++;
-            sp_shared_unlock(lp->shm);
+            sc_shared_unlock(lp->shm);
             continue;
         }
 
         struct conn *c = calloc(1, sizeof(*c));
         if (c == NULL) {
-            sp_slot_free(lp->shm, slot);
+            sc_slot_free(lp->shm, slot);
             close(fd);
             continue;
         }
@@ -739,9 +739,9 @@ static void accept_all(struct sp_loop *lp)
         c->uid     = 0;
         c->file_fd = -1;
         c->last_active = time(NULL);
-        sp_buf_init(&c->in);
-        sp_buf_init(&c->out);
-        sp_sock_ntop((struct sockaddr *)&ss, slen, c->peer, sizeof(c->peer));
+        sc_buf_init(&c->in);
+        sc_buf_init(&c->out);
+        sc_sock_ntop((struct sockaddr *)&ss, slen, c->peer, sizeof(c->peer));
         lp->conns[slot] = c;
 
         struct epoll_event ev;
@@ -754,21 +754,21 @@ static void accept_all(struct sp_loop *lp)
             continue;
         }
 
-        conn_printf(c, "SYS Sparrow %s 欢迎，请用 LOGIN <nick> 登录\n",
-                    SP_VERSION);
+        conn_printf(c, "SYS SimpleChat %s 欢迎，请用 LOGIN <nick> 登录\n",
+                    SC_VERSION);
         log_debug("新连接 %s -> slot=%d", c->peer, slot);
     }
 }
 
 /* ================= 心跳 / 清理 ================= */
 
-static void housekeeping(struct sp_loop *lp, time_t now)
+static void housekeeping(struct sc_loop *lp, time_t now)
 {
     int timeout = lp->cfg.idle_timeout;
     if (timeout <= 0)
         timeout = 30;
 
-    for (int i = 0; i < SP_MAX_CLIENTS; i++) {
+    for (int i = 0; i < SC_MAX_CLIENTS; i++) {
         struct conn *c = lp->conns[i];
         if (c == NULL || c->state == CONN_FREE)
             continue;
@@ -787,10 +787,10 @@ static void housekeeping(struct sp_loop *lp, time_t now)
 
 /* ================= worker 主循环 ================= */
 
-int sp_worker_main(struct sp_config *cfg, struct sp_shared *shm,
+int sc_worker_main(struct sc_config *cfg, struct sc_shared *shm,
                    int widx, int listen_fd)
 {
-    struct sp_loop lp;
+    struct sc_loop lp;
     memset(&lp, 0, sizeof(lp));
     lp.cfg       = *cfg;
     lp.shm       = shm;
@@ -804,7 +804,7 @@ int sp_worker_main(struct sp_config *cfg, struct sp_shared *shm,
     signal(SIGPIPE, SIG_IGN);
     pthread_mutex_init(&lp.done_lock, NULL);
 
-    lp.conns = calloc(SP_MAX_CLIENTS, sizeof(*lp.conns));
+    lp.conns = calloc(SC_MAX_CLIENTS, sizeof(*lp.conns));
     if (lp.conns == NULL)
         return -1;
 
@@ -831,12 +831,12 @@ int sp_worker_main(struct sp_config *cfg, struct sp_shared *shm,
         goto fail;
     }
 
-    lp.pool = sp_pool_create(cfg->threads_per_worker, 1024);
+    lp.pool = sc_pool_create(cfg->threads_per_worker, 1024);
     if (lp.pool == NULL) {
         log_error("线程池创建失败");
         goto fail;
     }
-    lp.db = sp_dbpool_create(cfg->db_path, cfg->db_pool_size);
+    lp.db = sc_dbpool_create(cfg->db_path, cfg->db_pool_size);
     if (lp.db == NULL) {
         log_error("数据库连接池创建失败: %s", cfg->db_path);
         goto fail;
@@ -917,13 +917,13 @@ int sp_worker_main(struct sp_config *cfg, struct sp_shared *shm,
 
     /* 收尾：先停线程池，再关连接 */
     if (lp.pool != NULL)
-        sp_pool_destroy(lp.pool);
-    for (int i = 0; i < SP_MAX_CLIENTS; i++) {
+        sc_pool_destroy(lp.pool);
+    for (int i = 0; i < SC_MAX_CLIENTS; i++) {
         if (lp.conns[i] != NULL)
             conn_destroy(lp.conns[i]);
     }
     if (lp.db != NULL)
-        sp_dbpool_destroy(lp.db);
+        sc_dbpool_destroy(lp.db);
 
     close(lp.epfd);
     close(lp.efd);
@@ -935,9 +935,9 @@ int sp_worker_main(struct sp_config *cfg, struct sp_shared *shm,
 
 fail:
     if (lp.pool != NULL)
-        sp_pool_destroy(lp.pool);
+        sc_pool_destroy(lp.pool);
     if (lp.db != NULL)
-        sp_dbpool_destroy(lp.db);
+        sc_dbpool_destroy(lp.db);
     if (lp.epfd >= 0)
         close(lp.epfd);
     if (lp.efd >= 0)
