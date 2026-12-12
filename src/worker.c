@@ -290,7 +290,8 @@ static void db_task_run(void *arg)
         struct lt_buf b;
         lt_buf_init(&b);
         for (int i = 0; i < n; i++)
-            lt_buf_appendf(&b, "HIST %s %s\n", rows[i].nick, rows[i].text);
+            lt_buf_appendf(&b, "HIST %ld %s %s\n",
+                           (long)rows[i].ts, rows[i].nick, rows[i].text);
         if (t->with_end)
             lt_buf_appendf(&b, "HISTEND\n");
         loop_post(lp, t->slot, t->gen, &b);

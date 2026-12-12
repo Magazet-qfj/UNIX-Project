@@ -181,12 +181,29 @@ static void handle_line(struct lt_client *cl, char *line)
                                     " %s", cl->users[i]);
         cl_addline(cl, "%s", buf);
     } else if (strncmp(line, "HIST ", 5) == 0) {
-        char *nick = line + 5;
-        char *sp = strchr(nick, ' ');
+        char *p = line + 5;
+        char *sp = strchr(p, ' ');
         if (sp == NULL)
             return;
         *sp = '\0';
-        cl_addline(cl, "[%s]   ~ %s: %s", ts, nick, sp + 1);
+        char *nick = p;
+        char *text = sp + 1;
+
+        /* 新格式 HIST <ts> <nick> <text>；没有时间戳就当旧格式 */
+        char *end = NULL;
+        long when = strtol(p, &end, 10);
+        char hist_ts[16];
+        lt_strlcpy(hist_ts, ts, sizeof(hist_ts));
+        if (end == sp && when > 0) {
+            char *sp2 = strchr(text, ' ');
+            if (sp2 == NULL)
+                return;
+            *sp2 = '\0';
+            nick = text;
+            text = sp2 + 1;
+            lt_fmt_time((time_t)when, hist_ts, sizeof(hist_ts));
+        }
+        cl_addline(cl, "[%s]   ~ %s: %s", hist_ts, nick, text);
     } else if (strcmp(line, "HISTEND") == 0) {
         cl_addline(cl, "[%s] * 历史消息结束", ts);
     } else if (strncmp(line, "FILE ", 5) == 0) {
